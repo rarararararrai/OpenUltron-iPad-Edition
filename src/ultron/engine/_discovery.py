@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Tuple
@@ -31,6 +32,31 @@ _HOST_MAP: Dict[str, str | None] = {
     # In-process: drives the Apple FM SDK directly, so there is no host.
     "afm": None,
 }
+
+_OPTIONAL_ENGINE_MODULES = {
+    "cloud": "cloud",
+    "litellm": "litellm",
+    "gemma_cpp": "gemma_cpp",
+    "apple_fm": "apple_fm",
+    "afm": "afm",
+}
+
+
+def _register_optional_engine(key: str | None) -> None:
+    """Import one optional engine only when it is explicitly requested."""
+    module = _OPTIONAL_ENGINE_MODULES.get(key or "")
+    if module is None:
+        return
+    try:
+        importlib.import_module(f"ultron.engine.{module}")
+    except (ImportError, OSError) as exc:
+        logger.debug("Optional engine %r unavailable: %s", key, exc)
+
+
+def _register_optional_engines() -> None:
+    """Register optional engines for broad engine discovery."""
+    for key in _OPTIONAL_ENGINE_MODULES:
+        _register_optional_engine(key)
 
 
 def _make_engine(key: str, config: UltronConfig) -> InferenceEngine:
@@ -124,6 +150,7 @@ def discover_engines(config: UltronConfig) -> List[Tuple[str, InferenceEngine]]:
 
     Results are sorted with the config default engine first.
     """
+    _register_optional_engines()
     _maybe_register_mining_sidecar_engine()
 
     # Probe engines concurrently: each health() does a blocking network
@@ -194,6 +221,8 @@ def get_engine(
 
     Returns ``(key, engine_instance)`` or ``None`` if no engine is available.
     """
+
+    _register_optional_engine(engine_key or config.engine.default)
 
     def _usable(engine: InferenceEngine) -> bool:
         return engine.health() and (model is None or engine.can_serve(model))
