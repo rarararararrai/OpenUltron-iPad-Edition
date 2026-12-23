@@ -60,6 +60,8 @@ RUN uv pip install --system --no-deps . && \
         --out /tmp/openjarvis-rust-wheel && \
     uv pip install --system --no-deps /tmp/openjarvis-rust-wheel/*.whl && \
     python3 -c "import openjarvis_rust; print('openjarvis_rust ok')" && \
+    uv pip install --system --no-deps "edge-tts==7.3.1" "tabulate==0.10.0" && \
+    python3 -c "import edge_tts; print('edge_tts ok')" && \
     python3 -m pip uninstall -y maturin && \
     rm -rf /tmp/openjarvis-rust-wheel rust
 
