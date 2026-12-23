@@ -328,11 +328,20 @@ def serve(
     except Exception as exc:
         logger.debug("Engine instrumentation failed: %s", exc)
 
-    # Discover models
-    all_engines = discover_engines(config)
-    all_models = discover_models(all_engines)
-    for ek, model_ids in all_models.items():
-        merge_discovered_models(ek, model_ids)
+    # An explicitly selected engine is authoritative. Do not probe every
+    # registered backend during startup: on hosted deployments those probes
+    # can fan out to unavailable localhost services and unrelated providers,
+    # delaying the HTTP listener or exhausting a small container's resources.
+    # The requested model is already authoritative too, so model discovery is
+    # unnecessary on this path.
+    if engine_key:
+        all_engines = [(engine_name, engine)]
+        all_models = {}
+    else:
+        all_engines = discover_engines(config)
+        all_models = discover_models(all_engines)
+        for ek, model_ids in all_models.items():
+            merge_discovered_models(ek, model_ids)
 
     multi_entries = [(engine_name, engine)]
     for discovered_name, discovered_engine in all_engines:
