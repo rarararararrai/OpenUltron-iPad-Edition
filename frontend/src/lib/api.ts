@@ -134,7 +134,7 @@ export const apiFetch = (
   );
   // Prevent double slashes in requests when the configured base URL ends with "/".
   const base = normalizeApiBase(getBase());
-  const relativePath = '/' + path.replace(/^\\/+/, '');
+  const relativePath = '/' + path.replace(/^\/+/, '');
   return fetch(base + relativePath, { ...init, headers });
 };
 
