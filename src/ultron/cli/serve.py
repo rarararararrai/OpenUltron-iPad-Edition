@@ -214,6 +214,7 @@ def serve(
     agent_name: str | None,
 ) -> None:
     """Start the OpenAI-compatible API server."""
+    print("ULTRON_STARTUP: serve callback entered", file=sys.stderr, flush=True)
     print_banner(quiet=(ctx.obj or {}).get("quiet", False))
     console = Console(stderr=True)
 
@@ -235,6 +236,7 @@ def serve(
     inject_credentials()
 
     config = load_config()
+    print("ULTRON_STARTUP: config loaded", file=sys.stderr, flush=True)
 
     # Resolve host/port from CLI args or config
     bind_host = host or config.server.host
@@ -274,6 +276,7 @@ def serve(
         sys.exit(1)
 
     engine_name, engine = resolved
+    print(f"ULTRON_STARTUP: engine selected: {engine_name}", file=sys.stderr, flush=True)
 
     # Apply security guardrails
     from ultron.security import setup_security
@@ -838,4 +841,5 @@ def serve(
 
     from ultron.server.daemon import run_server
 
+    print("ULTRON_STARTUP: handing off to Uvicorn", file=sys.stderr, flush=True)
     run_server(app, host=bind_host, port=bind_port, log_level="info")
