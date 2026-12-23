@@ -96,7 +96,14 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, pick_model_bare: bool) -
 
 
 cli.add_command(scan, "scan")
-if not _DATA_BOUNDARY_BOOTSTRAP:
+if not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
+    # Hosted API containers only need the serve command. Importing every CLI
+    # subcommand eagerly pulls unrelated integrations into the process before
+    # the HTTP listener can bind, which is wasteful on small hosted instances.
+    from ultron.cli.serve import serve
+
+    cli.add_command(serve, "serve")
+elif not _DATA_BOUNDARY_BOOTSTRAP:
     from ultron.cli._bootstrap import bootstrap_cmd
     from ultron.cli.add_cmd import add
     from ultron.cli.agent_cmd import agent
