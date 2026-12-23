@@ -288,41 +288,31 @@ class NIMEngine(InferenceEngine):
         return [m["id"] for m in data.get("data", [])]
 
     def health(self) -> bool:
-        # Hosted NIM endpoints can take several seconds to wake up or complete
-        # TLS negotiation. A 2-second probe incorrectly marks a reachable
-        # cloud engine as unavailable during Render startup.
-        probe_timeout = httpx.Timeout(15.0, connect=15.0)
+        # A hosted web service must bind its HTTP port before waiting on a
+        # remote inference provider. Render's startup probe is shorter than
+        # the latency of a cold NVIDIA endpoint, so network probes here can
+        # terminate an otherwise valid container before /health is available.
+        # For cloud NIM, treat configured credentials as startup readiness;
+        # actual provider reachability is checked by the first inference call.
+        if self.is_cloud:
+            if not self._api_key:
+                logger.warning("NVIDIA NIM selected but no NVIDIA_API_KEY is configured")
+                return False
+            return True
+
+        # Self-hosted NIM can be probed locally without delaying a public
+        # service startup on an external provider.
         try:
             resp = self._client.get(
                 f"{self._api_prefix}/health/ready",
-                timeout=probe_timeout,
+                timeout=httpx.Timeout(2.0, connect=1.0),
                 headers=self._get_headers(),
             )
             if resp.status_code == 200:
                 return True
-            logger.warning(
-                "NIM readiness endpoint returned HTTP %s at %s",
-                resp.status_code,
-                self._host,
-            )
         except Exception as exc:
-            logger.warning("NIM readiness probe failed at %s: %s", self._host, exc)
-        try:
-            resp = self._client.get(
-                f"{self._api_prefix}/models",
-                timeout=probe_timeout,
-                headers=self._get_headers(),
-            )
-            if resp.status_code != 200:
-                logger.warning(
-                    "NIM models endpoint returned HTTP %s at %s",
-                    resp.status_code,
-                    self._host,
-                )
-            return resp.status_code == 200
-        except Exception as exc:
-            logger.warning("NIM health check failed at %s: %s", self._host, exc)
-            return False
+            logger.debug("Local NIM readiness probe failed at %s: %s", self._host, exc)
+        return False
 
     def close(self) -> None:
         self._client.close()
