@@ -288,25 +288,40 @@ class NIMEngine(InferenceEngine):
         return [m["id"] for m in data.get("data", [])]
 
     def health(self) -> bool:
+        # Hosted NIM endpoints can take several seconds to wake up or complete
+        # TLS negotiation. A 2-second probe incorrectly marks a reachable
+        # cloud engine as unavailable during Render startup.
+        probe_timeout = httpx.Timeout(15.0, connect=15.0)
         try:
             resp = self._client.get(
                 f"{self._api_prefix}/health/ready",
-                timeout=2.0,
+                timeout=probe_timeout,
                 headers=self._get_headers(),
             )
             if resp.status_code == 200:
                 return True
-        except Exception:
-            pass
+            logger.warning(
+                "NIM readiness endpoint returned HTTP %s at %s",
+                resp.status_code,
+                self._host,
+            )
+        except Exception as exc:
+            logger.warning("NIM readiness probe failed at %s: %s", self._host, exc)
         try:
             resp = self._client.get(
                 f"{self._api_prefix}/models",
-                timeout=2.0,
+                timeout=probe_timeout,
                 headers=self._get_headers(),
             )
+            if resp.status_code != 200:
+                logger.warning(
+                    "NIM models endpoint returned HTTP %s at %s",
+                    resp.status_code,
+                    self._host,
+                )
             return resp.status_code == 200
         except Exception as exc:
-            logger.debug("NIM health check failed at %s: %s", self._host, exc)
+            logger.warning("NIM health check failed at %s: %s", self._host, exc)
             return False
 
     def close(self) -> None:
