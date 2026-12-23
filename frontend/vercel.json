@@ -3,6 +3,10 @@
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/((?!assets/|manifest.webmanifest|sw.js|workbox-).*)", "destination": "/index.html" }
+    { "source": "/v1", "destination": "/api/proxy/v1" },
+    { "source": "/v1/:path*", "destination": "/api/proxy/v1/:path*" },
+    { "source": "/health", "destination": "/api/proxy/health" },
+    { "source": "/api/((?!proxy/).*)", "destination": "/api/proxy/api/$1" },
+    { "source": "/((?!assets/|manifest.webmanifest|sw.js|workbox-|api/|v1/|health$).*)", "destination": "/index.html" }
   ]
 }
