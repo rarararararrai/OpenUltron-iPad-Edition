@@ -134,8 +134,8 @@ export const apiFetch = (
   );
   // Prevent double slashes in requests when the configured base URL ends with "/".
   const base = normalizeApiBase(getBase());
-  const relativePath = \`/\${path.replace(/^\/+/, '')}\`;
-  return fetch(\`\${base}\${relativePath}\`, { ...init, headers });
+  const relativePath = '/' + path.replace(/^\\/+/, '');
+  return fetch(base + relativePath, { ...init, headers });
 };
 
 async function tauriInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
