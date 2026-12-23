@@ -101,11 +101,29 @@ if _invoked_command(sys.argv[1:]) == "scan":
 
     cli.add_command(scan, "scan")
 elif not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
-    # Hosted API containers only need the serve command. Avoid importing
-    # unrelated CLI modules before the HTTP listener can bind.
-    from ultron.cli.serve import serve
+    # Register a lightweight proxy so importing the server's large dependency
+    # graph happens only after Click has entered the command callback.
+    @click.command("serve")
+    @click.option("--host", default=None, help="Bind address (default: config).")
+    @click.option("--port", default=None, type=int, help="Port number (default: config).")
+    @click.option("-e", "--engine", "engine_key", default=None, help="Engine backend.")
+    @click.option("-m", "--model", "model_name", default=None, help="Default model.")
+    @click.option("-a", "--agent", "agent_name", default=None, help="Agent for chat requests.")
+    @click.pass_context
+    def _lazy_serve(ctx, host, port, engine_key, model_name, agent_name):
+        print("ULTRON_STARTUP: lazy serve command entered", file=sys.stderr, flush=True)
+        from ultron.cli.serve import serve as real_serve
 
-    cli.add_command(serve, "serve")
+        return ctx.invoke(
+            real_serve,
+            host=host,
+            port=port,
+            engine_key=engine_key,
+            model_name=model_name,
+            agent_name=agent_name,
+        )
+
+    cli.add_command(_lazy_serve, "serve")
 elif not _DATA_BOUNDARY_BOOTSTRAP:
     from ultron.cli.scan_cmd import scan
     from ultron.cli._bootstrap import bootstrap_cmd

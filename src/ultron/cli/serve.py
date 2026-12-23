@@ -19,10 +19,6 @@ from ultron.engine import (
     discover_models,
     get_engine,
 )
-from ultron.intelligence import (
-    merge_discovered_models,
-    register_builtin_models,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -242,8 +238,13 @@ def serve(
     bind_host = host or config.server.host
     bind_port = port if port is not None else config.server.port
 
-    # Set up engine
-    register_builtin_models()
+    # Register the full model catalog only when the engine/model must be
+    # discovered. A hosted service with explicit --engine and --model does
+    # not need to import the catalog before opening its HTTP listener.
+    if not (engine_key and model_name):
+        from ultron.intelligence import register_builtin_models
+
+        register_builtin_models()
     bus = EventBus(record_history=False)
 
     # Set up telemetry
@@ -341,6 +342,8 @@ def serve(
         all_engines = [(engine_name, engine)]
         all_models = {}
     else:
+        from ultron.intelligence import merge_discovered_models
+
         all_engines = discover_engines(config)
         all_models = discover_models(all_engines)
         for ek, model_ids in all_models.items():
