@@ -54,6 +54,15 @@ def test_phone_needs_key_everywhere(client):
     assert client.get("/v1/models", headers=good).status_code == 403
 
 
+def test_cloud_api_key_allows_remote_browser_but_not_pairing(client, monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_API_KEY", "test-cloud-key")
+    remote = {**PHONE, "authorization": "Bearer test-cloud-key"}
+    assert client.get("/v1/models", headers=remote).status_code == 200
+    assert client.get("/v1/models", headers={**PHONE, "authorization": "Bearer wrong"}).status_code == 403
+    # The server API key does not grant remote phone-pairing administration.
+    assert client.post("/v1/ultron/phone", headers=remote).status_code == 403
+
+
 def test_history_dedups_by_id(client):
     e = [
         {"id": "a1", "role": "user", "text": "hi", "from": "phone", "ts": 1},

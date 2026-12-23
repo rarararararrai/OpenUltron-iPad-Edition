@@ -58,12 +58,16 @@ export async function initApiBase(): Promise<void> {
 
 const DESKTOP_API_FALLBACK = 'http://127.0.0.1:8000';
 
+const normalizeApiBase = (value: string): string => value.trim().replace(/\/+$/, '');
+
 const getSettingsApiUrl = (): string => {
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.apiUrl) return parsed.apiUrl.replace(/\/+$/, '');
+      if (typeof parsed.apiUrl === 'string' && parsed.apiUrl.trim()) {
+        return normalizeApiBase(parsed.apiUrl);
+      }
     }
   } catch {}
   return '';
@@ -72,8 +76,8 @@ const getSettingsApiUrl = (): string => {
 export const getBase = (): string => {
   const settingsUrl = getSettingsApiUrl();
   if (settingsUrl) return settingsUrl;
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  if (isTauri()) return _tauriApiBase || DESKTOP_API_FALLBACK;
+  if (import.meta.env.VITE_API_URL) return normalizeApiBase(import.meta.env.VITE_API_URL);
+  if (isTauri()) return normalizeApiBase(_tauriApiBase || DESKTOP_API_FALLBACK);
   return '';
 };
 
@@ -128,7 +132,10 @@ export const apiFetch = (
   const headers = authHeaders(
     (init.headers as Record<string, string> | undefined) ?? {},
   );
-  return fetch(`${getBase()}${path}`, { ...init, headers });
+  // Prevent double slashes in requests when the configured base URL ends with "/".
+  const base = normalizeApiBase(getBase());
+  const relativePath = '/' + path.replace(/^\/+/, '');
+  return fetch(base + relativePath, { ...init, headers });
 };
 
 async function tauriInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
