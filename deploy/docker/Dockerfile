@@ -84,5 +84,7 @@ EXPOSE 8000
 # Keep `ultron` as the image entrypoint so Docker and Compose command overrides
 # remain subcommands (for example, `docker run IMAGE serve ...`). Platforms
 # such as Render replace CMD while preserving this entrypoint.
-ENTRYPOINT ["ultron"]
-CMD ["serve", "--host", "0.0.0.0", "--port", "8000"]
+# Keep the full executable in CMD so platforms that override the Docker
+# command can provide a complete command without relying on ENTRYPOINT
+# argument-merging semantics.
+CMD ["ultron", "serve", "--host", "0.0.0.0", "--port", "8000"]
