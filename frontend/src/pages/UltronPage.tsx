@@ -1012,7 +1012,7 @@ export function UltronPage() {
       const engine = isSynced() ? s.engine : 'browser';
       const speak = (sentence: string) => {
         const clean = cleanForSpeech(sentence, s.creator);
-        if (!/[a-z0-9\u0900-\u097f]/i.test(clean)) return; // Include Japanese scripts too
+        if (!/[a-z0-9\u0900-\u097f\u3040-\u30ff\u3400-\u9fff]/i.test(clean)) return; // Include Japanese scripts too
         const audio =
           engine === 'kokoro'
             ? synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null)
@@ -1075,7 +1075,7 @@ export function UltronPage() {
         replyRef.current = cleanForSpeech(full);
         setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
         let m: RegExpMatchArray | null;
-        while ((m = pending.match(/^([\s\S]*?[.!?…।。！？])(\s+)/))) {
+        while ((m = pending.match(/^([\s\S]*?[.!?…।。！？])(\s+|$)/))) {
           speak(m[1]);
           pending = pending.slice(m[0].length);
         }
