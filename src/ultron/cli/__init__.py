@@ -7,7 +7,6 @@ import sys
 import click
 
 import ultron
-from ultron.cli.scan_cmd import scan
 
 
 def _invoked_command(argv: list[str]) -> str:
@@ -95,15 +94,20 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, pick_model_bare: bool) -
         check_and_route(ctx)
 
 
-cli.add_command(scan, "scan")
-if not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
-    # Hosted API containers only need the serve command. Importing every CLI
-    # subcommand eagerly pulls unrelated integrations into the process before
-    # the HTTP listener can bind, which is wasteful on small hosted instances.
+if _invoked_command(sys.argv[1:]) == "scan":
+    # Keep the privacy scanner available to its own command without importing
+    # it on the hosted API startup path.
+    from ultron.cli.scan_cmd import scan
+
+    cli.add_command(scan, "scan")
+elif not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
+    # Hosted API containers only need the serve command. Avoid importing
+    # unrelated CLI modules before the HTTP listener can bind.
     from ultron.cli.serve import serve
 
     cli.add_command(serve, "serve")
 elif not _DATA_BOUNDARY_BOOTSTRAP:
+    from ultron.cli.scan_cmd import scan
     from ultron.cli._bootstrap import bootstrap_cmd
     from ultron.cli.add_cmd import add
     from ultron.cli.agent_cmd import agent
