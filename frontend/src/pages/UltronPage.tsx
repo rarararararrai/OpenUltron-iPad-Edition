@@ -1044,11 +1044,10 @@ export function UltronPage() {
           : s.model === LOCAL_MODEL
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
-              // reasoning_effort none: Nemotron otherwise "thinks" silently first
-              // (~1.7s vs 0.6s to first word); every combo model accepts it.
-              ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_ULTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
-              // ponytail: local fallback only if the cloud fails before the first token.
-              ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
+              // The cloud model is served by the authenticated Render backend.
+              // The Vercel proxy injects the server-only API key; it is never sent
+              // to browser JavaScript.
+              ['/v1/chat/completions', { ...body, model: 'meta/llama-3.3-70b-instruct' }, authHeaders()],
             ];
 
       const alone = isSynced()
