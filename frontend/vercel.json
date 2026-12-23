@@ -1,0 +1,8 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/((?!assets/|manifest.webmanifest|sw.js|workbox-).*)", "destination": "/index.html" }
+  ]
+}
