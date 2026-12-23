@@ -69,6 +69,11 @@ def guard_middleware(app):  # noqa: ANN001, ANN201
 
     async def guarded(scope, receive, send):  # noqa: ANN001
         if scope["type"] in ("http", "websocket"):
+            # Render's liveness probe must reach /health without a paired-phone
+            # token. The endpoint exposes only basic service health, not data.
+            if scope["type"] == "http" and scope.get("path") == "/health":
+                await app(scope, receive, send)
+                return
             raw = scope["headers"]
             headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw}
             if not is_local(headers) and not verify(headers.get(HEADER)):
