@@ -74,6 +74,10 @@ const getSettingsApiUrl = (): string => {
 };
 
 export const getBase = (): string => {
+  // The deployed browser app must use the same-origin Vercel proxy. This keeps
+  // the Render API key server-side and prevents stale local API URLs from
+  // bypassing the authenticated proxy. Desktop builds keep their own URL.
+  if (!isTauri() && import.meta.env.PROD) return '';
   const settingsUrl = getSettingsApiUrl();
   if (settingsUrl) return settingsUrl;
   if (import.meta.env.VITE_API_URL) return normalizeApiBase(import.meta.env.VITE_API_URL);
