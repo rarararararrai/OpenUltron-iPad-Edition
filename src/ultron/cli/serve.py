@@ -232,6 +232,7 @@ def serve(
     inject_credentials()
 
     config = load_config()
+    minimal_startup = os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").lower() in {"1", "true", "yes"}
     print("ULTRON_STARTUP: config loaded", file=sys.stderr, flush=True)
 
     # Resolve host/port from CLI args or config
@@ -249,7 +250,7 @@ def serve(
 
     # Set up telemetry
     telem_store = None
-    if config.telemetry.enabled:
+    if config.telemetry.enabled and not minimal_startup:
         try:
             from pathlib import Path
 
@@ -284,6 +285,35 @@ def serve(
 
     sec = setup_security(config, engine, bus)
     engine = sec.engine
+
+    # On small hosted instances, bind the API port before initializing optional
+    # agents, MCP integrations, speech, and storage backends. The minimal mode
+    # still applies the configured security layer and API-key bind guard.
+    if minimal_startup:
+        api_key = os.environ.get("OPENJARVIS_API_KEY", "")
+        from ultron.server.auth_middleware import check_bind_safety
+
+        check_bind_safety(bind_host, api_key=api_key)
+        cors_origins = _resolve_server_cors_origins(config.server.cors_origins)
+        from ultron.server.app import create_app
+        from ultron.server.daemon import run_server
+
+        app = create_app(
+            engine,
+            model_name,
+            agent=None,
+            bus=bus,
+            engine_name=engine_name,
+            config=config,
+            capability_policy=sec.capability_policy,
+            rate_limiter=sec.rate_limiter,
+            audit_logger=sec.audit_logger,
+            api_key=api_key,
+            cors_origins=cors_origins,
+        )
+        print("ULTRON_STARTUP: minimal API ready; binding port", file=sys.stderr, flush=True)
+        run_server(app, host=bind_host, port=bind_port, log_level="info")
+        return
 
     # If cloud API keys are set, prepare a cloud engine. We build the
     # MultiEngine after local discovery so healthy local fallbacks such as

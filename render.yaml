@@ -44,3 +44,7 @@ services:
       # docs/deployment/render.md before storing credentials or durable state.
       - key: OPENJARVIS_HOME
         value: /home/openjarvis/.openjarvis
+
+      # Start the lightweight HTTP API first on Render's small free instance.
+      - key: OPENJARVIS_MINIMAL_SERVER
+        value: "true"
