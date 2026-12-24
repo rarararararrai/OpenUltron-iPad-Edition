@@ -1388,12 +1388,18 @@ export function UltronPage() {
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
       const [{ text }, owner] = await Promise.all([transcribeAudio(blob, 'utterance.webm'), isOwnerBlob(blob)]);
       const said = (text || '').trim();
+      // Whisper has no interim results. Surface its completed transcript in the
+      // left conversation panel before routing it to the assistant.
+      if (said) setHeardLive(said);
       if (said && !owner.owner && !STOP_WORDS.test(said)) {
+        setHeardLive('');
         say({ role: 'system', text: ignoredNote(said, owner) });
         return resume();
       }
       await handleHeard(text || '');
+      setHeardLive('');
     } catch (e) {
+      setHeardLive('');
       orbBeat('errorAt');
       say({ role: 'system', text: `Didn't catch that: ${(e as Error).message}` });
       resume();
@@ -1629,7 +1635,11 @@ export function UltronPage() {
 
       if (p === 'listening' && recorderRef.current) {
         const v = vadRef.current;
-        const thr = Math.max(THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018, v.floor * 3);
+        const baseThreshold = (THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018) * 0.75;
+        // Safari's MediaRecorder/Whisper path relies on this VAD. The previous
+        // floor * 3 threshold was too aggressive on quiet laptop/iPad microphones,
+        // so speech never ended up being transcribed or sent to the AI.
+        const thr = Math.max(baseThreshold, Math.min(v.floor * 1.6, 0.018));
         if (!v.speech) v.floor = v.floor * 0.98 + Math.min(micLevel, 0.05) * 0.02;
         if (micLevel > thr) {
           v.belowSince = 0;
