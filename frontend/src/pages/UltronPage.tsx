@@ -1176,13 +1176,22 @@ export function UltronPage() {
             else if (ev.type === 'error') orbBeat('errorAt');
           };
           for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const { text: chunk, events, rest } = splitStatusFrames(partial + dec.decode(value, { stream: true }));
+            // Bound every individual read as well as the overall brain request.
+            // Some upstreams send HTTP 200 but then leave the SSE body open forever.
+            const next = await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => window.setTimeout(
+                () => reject(new Error('AIストリームが25秒間データを返しませんでした')),
+                25000,
+              )),
+            ]);
+            if (next.done) break;
+            const { text: chunk, events, rest } = splitStatusFrames(partial + dec.decode(next.value, { stream: true }));
             partial = rest;
             events.forEach(onEvent);
             if (chunk) feed(chunk);
           }
+          if (!full) throw new Error('高度処理が回答本文を返さず終了しました');
         } catch (error) {
           if (runId !== runIdRef.current) return;
           brainError = brainAbort.signal.aborted && !abort.signal.aborted
@@ -1888,13 +1897,18 @@ export function UltronPage() {
           </button>
           <div className="jv-body" inert={folded.log}>
           <div ref={logRef} className="jv-log-body" aria-live="polite">
-            {!log.some((l) => l.role !== 'system') && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
+            {!log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
             {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? 'You' : l.role === 'ultron' ? 'Ultron' : 'System'}</b>
                 {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
               </p>
             ))}
+            {heardLive && (
+              <p className="jv-line jv-user jv-live-transcript" aria-label="Recognized speech">
+                <b>You</b>{heardLive}
+              </p>
+            )}
           </div>
           </div>
         </aside>
