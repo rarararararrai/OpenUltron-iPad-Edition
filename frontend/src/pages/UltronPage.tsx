@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
-import { authHeaders, synthesizeSpeech, transcribeAudio } from '../lib/api';
+import { authHeaders, isTauri, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { isBargeIn, isPastEcho } from '../lib/echo';
@@ -409,15 +409,25 @@ export function UltronPage() {
   flyingRef.current = flying;
   const [pilotCard, setPilotCard] = useState<'old' | 'off' | 'ready' | null>(null);
   const tapPilot = () => (flyingRef.current ? setFlying(false) : void pilotState().then(setPilotCard));
-  const togglePilot = () =>
-    fetch(`${hub()}/v1/ultron/pilot?on=${!pilot}`, { method: 'POST', headers: authHeaders() })
+  // The hosted web app runs its API on Linux and cannot control the visitor's
+  // computer. Full desktop Pilot is supported only by the local Windows app.
+  const pilotSupported = isTauri() && /Windows/i.test(navigator.userAgent);
+  const togglePilot = () => {
+    if (!pilotSupported) {
+      void announce('Pilot mode requires the local Windows desktop app. It cannot control other apps from iPad or Safari.');
+      return;
+    }
+    return fetch(`${hub()}/v1/ultron/pilot?on=${!pilot}`, { method: 'POST', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d) return;
         setPilot(d.on ? 'ready' : '');
         void announce(d.say);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        void announce('Pilot mode could not connect to the local Windows controller.');
+      });
+  };
   // Phone: which camera(s) are on, and which bottom sheet is open.
   const [cam, setCam] = useState<Cam>('back');
   const camRef = useRef(cam);
@@ -2048,8 +2058,9 @@ export function UltronPage() {
               <button
                 className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
                 onClick={togglePilot}
+                disabled={!pilotSupported}
                 aria-pressed={!!pilot}
-                title="Pilot mode: tell Ultron what to do and it drives your mouse and keyboard. Esc twice stops it."
+                title={pilotSupported ? "Pilot mode: tell Ultron what to do and it drives your mouse and keyboard. Esc twice stops it." : "Pilot requires the local Windows desktop app; it cannot control other apps from Safari or iPad."}
               >
                 <Crosshair size={16} aria-hidden /> {pilot ? `Pilot · ${pilot.slice(0, 28)}` : 'Pilot mode'}
               </button>
