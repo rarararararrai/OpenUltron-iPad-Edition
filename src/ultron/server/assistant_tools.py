@@ -716,9 +716,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         parts = {
             "weather": (lambda: ultron_brain.get_weather(city)) if city else None,
             "email": lambda: ultron_brain.check_email(3),
-            "calendar": (
-                lambda: calendar_events("today")
-            )
+            "calendar": (lambda: calendar_events("today"))
             if os.environ.get("GOOGLE_CALENDAR_ICS", "").strip().startswith("https://")
             else None,
             "news": lambda: [

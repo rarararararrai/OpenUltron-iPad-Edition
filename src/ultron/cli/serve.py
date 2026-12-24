@@ -232,10 +232,11 @@ def serve(
     inject_credentials()
 
     config = load_config()
-    minimal_startup = (
-        os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").lower()
-        in {"1", "true", "yes"}
-    )
+    minimal_startup = os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
     print("ULTRON_STARTUP: config loaded", file=sys.stderr, flush=True)
 
     # Resolve host/port from CLI args or config
@@ -311,6 +312,7 @@ def serve(
         speech_backend = None
         try:
             from ultron.speech.faster_whisper import FasterWhisperBackend
+
             speech_backend = FasterWhisperBackend(
                 model_size=os.environ.get("ULTRON_STT_MODEL", "tiny"),
                 device="cpu",

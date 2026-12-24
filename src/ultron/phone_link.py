@@ -103,13 +103,12 @@ def guard_middleware(app):  # noqa: ANN001, ANN201
             raw = scope["headers"]
             headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw}
             path = scope.get("path", "")
-            phone_management = (
-                path == "/v1/ultron/phone" or path.startswith("/v1/ultron/phone/")
+            phone_management = path == "/v1/ultron/phone" or path.startswith(
+                "/v1/ultron/phone/"
             )
             paired_phone = verify(headers.get(HEADER))
-            cloud_authorized = (
-                not phone_management
-                and _valid_cloud_api_auth(scope, headers, receive, send)
+            cloud_authorized = not phone_management and _valid_cloud_api_auth(
+                scope, headers, receive, send
             )
             if not is_local(headers) and not paired_phone and not cloud_authorized:
                 if scope["type"] == "websocket":

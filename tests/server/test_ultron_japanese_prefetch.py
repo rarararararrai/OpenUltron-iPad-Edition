@@ -51,9 +51,7 @@ def test_japanese_weather_without_location_does_not_run_general_search(
 
 def test_japanese_current_news_uses_web_search(tool_calls):
     assert brain._prefetch("voice", "OpenAIの最新ニュースを検索して") == "prefetched"
-    assert tool_calls == [
-        ("web_search", {"query": "OpenAIの最新ニュースを検索して"})
-    ]
+    assert tool_calls == [("web_search", {"query": "OpenAIの最新ニュースを検索して"})]
 
 
 def test_japanese_personal_schedule_is_not_sent_to_web_search(tool_calls):
@@ -136,7 +134,6 @@ def test_weather_returns_seven_day_forecast(monkeypatch):
     assert result["tomorrow"]["rain_chance_pct"] == 30
     assert len(result["next_7_days"]) == 7
     assert calls[0][2] <= 8 and calls[1][2] <= 8
-
 
 
 def test_weather_prefecture_uses_prefectural_capital(monkeypatch):
