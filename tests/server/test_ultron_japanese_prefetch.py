@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from ultron.server import ultron_brain as brain
@@ -38,7 +41,9 @@ def test_japanese_weather_uses_configured_home_city(tool_calls, monkeypatch):
     assert tool_calls == [("get_weather", {"location": "福井市"})]
 
 
-def test_japanese_weather_without_location_does_not_run_general_search(tool_calls, monkeypatch):
+def test_japanese_weather_without_location_does_not_run_general_search(
+    tool_calls, monkeypatch
+):
     monkeypatch.delenv("ULTRON_HOME_CITY", raising=False)
     assert brain._prefetch("voice", "明日の天気を教えて") is None
     assert tool_calls == []
@@ -46,7 +51,9 @@ def test_japanese_weather_without_location_does_not_run_general_search(tool_call
 
 def test_japanese_current_news_uses_web_search(tool_calls):
     assert brain._prefetch("voice", "OpenAIの最新ニュースを検索して") == "prefetched"
-    assert tool_calls == [("web_search", {"query": "OpenAIの最新ニュースを検索して"})]
+    assert tool_calls == [
+        ("web_search", {"query": "OpenAIの最新ニュースを検索して"})
+    ]
 
 
 def test_japanese_personal_schedule_is_not_sent_to_web_search(tool_calls):
@@ -54,18 +61,22 @@ def test_japanese_personal_schedule_is_not_sent_to_web_search(tool_calls):
     assert tool_calls == []
 
 
-
 def test_japanese_web_search_merges_and_deduplicates_results(monkeypatch):
-    import sys
-    from types import SimpleNamespace
-
     class FakeDDGS:
         def text(self, query, max_results, backend):
             assert query == "最新のAIニュース"
             assert max_results == 5
             return [
-                {"title": f"{backend} result", "href": "https://same.example/article", "body": "same"},
-                {"title": f"{backend} unique", "href": f"https://{backend}.example/news", "body": "unique"},
+                {
+                    "title": f"{backend} result",
+                    "href": "https://same.example/article",
+                    "body": "same",
+                },
+                {
+                    "title": f"{backend} unique",
+                    "href": f"https://{backend}.example/news",
+                    "body": "unique",
+                },
             ]
 
     monkeypatch.setitem(sys.modules, "ddgs", SimpleNamespace(DDGS=FakeDDGS))
@@ -93,25 +104,31 @@ def test_weather_returns_seven_day_forecast(monkeypatch):
     def fake_get(url, *, params, timeout):
         calls.append((url, params, timeout))
         if "geocoding" in url:
-            return FakeResponse({
-                "results": [{
-                    "name": "福井市",
-                    "admin1": "福井県",
-                    "country": "日本",
-                    "latitude": 36.06,
-                    "longitude": 136.22,
-                }]
-            })
-        return FakeResponse({
-            "current": {"temperature_2m": 8, "weather_code": 3},
-            "daily": {
-                "time": days,
-                "temperature_2m_max": [10] * 7,
-                "temperature_2m_min": [2] * 7,
-                "precipitation_probability_max": [30] * 7,
-                "weather_code": [3] * 7,
-            },
-        })
+            return FakeResponse(
+                {
+                    "results": [
+                        {
+                            "name": "福井市",
+                            "admin1": "福井県",
+                            "country": "日本",
+                            "latitude": 36.06,
+                            "longitude": 136.22,
+                        }
+                    ]
+                }
+            )
+        return FakeResponse(
+            {
+                "current": {"temperature_2m": 8, "weather_code": 3},
+                "daily": {
+                    "time": days,
+                    "temperature_2m_max": [10] * 7,
+                    "temperature_2m_min": [2] * 7,
+                    "precipitation_probability_max": [30] * 7,
+                    "weather_code": [3] * 7,
+                },
+            }
+        )
 
     monkeypatch.setattr(brain.httpx, "get", fake_get)
     result = brain.get_weather("福井市")
