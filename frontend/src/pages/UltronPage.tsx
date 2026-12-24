@@ -1178,13 +1178,13 @@ export function UltronPage() {
           for (;;) {
             // Bound every individual read as well as the overall brain request.
             // Some upstreams send HTTP 200 but then leave the SSE body open forever.
-            const next = await Promise.race([
-              reader.read(),
-              new Promise<never>((_, reject) => window.setTimeout(
-                () => reject(new Error('AIストリームが25秒間データを返しませんでした')),
-                25000,
-              )),
-            ]);
+            const next = await new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+              const timer = window.setTimeout(() => reject(new Error('AIストリームが25秒間データを返しませんでした')), 25000);
+              reader.read().then(
+                (value) => { window.clearTimeout(timer); resolve(value); },
+                (error) => { window.clearTimeout(timer); reject(error); },
+              );
+            });
             if (next.done) break;
             const { text: chunk, events, rest } = splitStatusFrames(partial + dec.decode(next.value, { stream: true }));
             partial = rest;
