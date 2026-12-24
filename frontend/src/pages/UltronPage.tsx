@@ -212,36 +212,85 @@ function cleanForSpeech(text: string, creator = ''): string {
 
 /** Yields content deltas (and the serving model) from an OpenAI-style SSE stream. */
 async function* streamTokens(url: string, body: object, signal: AbortSignal, headers: HeadersInit = {}) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ ...body, stream: true }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw new Error(`${url} → ${res.status}`);
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split('\n');
-    buf = lines.pop() || '';
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue;
-      const data = line.slice(6).trim();
-      if (data === '[DONE]') return;
-      try {
-        const j = JSON.parse(data);
-        if (j.error) throw new Error(j.error.message || 'stream error');
-        const delta = j.choices?.[0]?.delta?.content;
-        if (delta) yield { delta: delta as string };
-      } catch (e) {
-        if (e instanceof SyntaxError) continue;
-        throw e;
+  const controller = new AbortController();
+  const relayAbort = () => controller.abort();
+  if (signal.aborted) relayAbort();
+  else signal.addEventListener('abort', relayAbort, { once: true });
+  let timedOut = false;
+  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ ...body, stream: true }),
+      signal: controller.signal,
+    });
+    if (!res.ok || !res.body) throw new Error(\`\${url} → \${res.status}\`);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') return;
+        try {
+          const j = JSON.parse(data);
+          if (j.error) throw new Error(j.error.message || 'stream error');
+          const delta = j.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string' && delta) yield { delta };
+        } catch (e) {
+          if (e instanceof SyntaxError) continue;
+          throw e;
+        }
       }
     }
+  } catch (error) {
+    if (timedOut && !signal.aborted) throw new Error('ストリーミング応答が20秒以内に開始しませんでした');
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', relayAbort);
+  }
+}
+
+/** Non-streaming recovery for providers whose SSE stream stalls or closes empty. */
+async function completeOnce(url: string, body: object, signal: AbortSignal, headers: HeadersInit = {}): Promise<string> {
+  const controller = new AbortController();
+  const relayAbort = () => controller.abort();
+  if (signal.aborted) relayAbort();
+  else signal.addEventListener('abort', relayAbort, { once: true });
+  let timedOut = false;
+  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 35_000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ ...body, stream: false }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(\`\${url} → \${res.status}\`);
+    const json = await res.json();
+    if (json.error) throw new Error(json.error.message || 'AI completion error');
+    const content = json.choices?.[0]?.message?.content;
+    const answer = typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('')
+        : '';
+    if (!answer.trim()) throw new Error('AI returned an empty completion');
+    return answer;
+  } catch (error) {
+    if (timedOut && !signal.aborted) throw new Error('通常回答も35秒以内に完了しませんでした');
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', relayAbort);
   }
 }
 
@@ -1147,13 +1196,25 @@ export function UltronPage() {
       for (const [url, req, headers] of full ? [] : routes) {
         try {
           for await (const { delta } of streamTokens(url, req, abort.signal, headers)) feed(delta);
+          if (!full) throw new Error('ストリームが回答本文なしで終了しました');
           break;
         } catch (e) {
           if (runId !== runIdRef.current) return;
           if (full) break; // never splice a reply from two models
-          // Insert the notice above the (still empty) reply line that deltas fill.
-          const note: Line = { role: 'system', text: `Cloud unavailable, using local model (${(e as Error).message}).` };
+          if (abort.signal.aborted) return;
+          const note: Line = { role: 'system', text: 'ストリーミング応答が停止したため、通常のQwen応答に切り替えています。' };
           setLog((l) => [...l.slice(0, -1), note, l[l.length - 1]]);
+          try {
+            const recovered = await completeOnce(url, req, abort.signal, headers);
+            if (runId !== runIdRef.current) return;
+            feed(recovered);
+            break;
+          } catch (retryError) {
+            if (runId !== runIdRef.current) return;
+            if (abort.signal.aborted) return;
+            const detail = retryError instanceof Error ? retryError.message : String(retryError);
+            setLog((l) => [...l.slice(0, -1), { role: 'system', text: \`Qwenから回答を取得できませんでした: \${detail}\` }, l[l.length - 1]]);
+          }
         }
       }
       // Phone without the PC: each of its brains in turn, until one answers.
