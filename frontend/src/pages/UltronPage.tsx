@@ -1441,16 +1441,18 @@ export function UltronPage() {
     const from = vadRef.current.speechFrom;
     const to = ring?.pos ?? 0;
     const pcmBlob = ring && to > from ? ringSliceToWav(ring, from, to) : null;
-    // Stop the recorder for cleanup, but do not wait for Safari's stop event:
-    // the WAV has already been built from the live microphone ring.
-    const recorderStop = stopRecorder();
-    const blob = pcmBlob ?? await recorderStop;
-    console.info('[ultron] utterance PCM captured:', blob?.size ?? 0, 'bytes');
-    if (!blob || blob.size < 2000) {
-      setHeardLive('');
-      return resume();
-    }
+    // Stop the recorder for cleanup, but do not wait for Safari's stop event
+    // when the live PCM ring already supplied a WAV.
     try {
+      const recorderStop = stopRecorder();
+      const blob = pcmBlob ?? await recorderStop;
+      console.info('[ultron] utterance captured:', blob?.size ?? 0, 'bytes', blob?.type ?? '');
+      if (!blob || blob.size < 2000) {
+        setHeardLive('');
+        return resume();
+      }
+      const mime = (blob.type || '').toLowerCase();
+      const extension = pcmBlob ? 'wav' : mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
       const language = settingsRef.current.lang.split('-')[0];
       // Only the owner's voice gets answered here too. WAV decoding is local,
       // but keep it bounded so it can never block a valid transcript.
@@ -1461,7 +1463,7 @@ export function UltronPage() {
         ),
       ]).catch(() => ({ owner: true, short: false }));
       const [{ text }, owner] = await Promise.all([
-        transcribeAudio(blob, 'utterance.wav', language),
+        transcribeAudio(blob, 'utterance.' + extension, language),
         ownerCheck,
       ]);
       const said = (text || '').trim();
