@@ -375,26 +375,30 @@ def get_weather(location: str) -> dict[str, Any]:
     location = str(location or "").strip()[:100]
     if not location:
         return {"error": "No location given"}
-    geo = httpx.get(
+    geo_response = httpx.get(
         "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": location, "count": 1, "language": "en"},
-        timeout=15,
-    ).json()
+        params={"name": location, "count": 1, "language": "ja"},
+        timeout=8,
+    )
+    geo_response.raise_for_status()
+    geo = geo_response.json()
     if not geo.get("results"):
         return {"error": f"Place not found: {location}"}
     place = geo["results"][0]
-    wx = httpx.get(
+    wx_response = httpx.get(
         "https://api.open-meteo.com/v1/forecast",
         params={
             "latitude": place["latitude"],
             "longitude": place["longitude"],
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+            "daily": "time,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
             "timezone": "auto",
             "forecast_days": 2,
         },
-        timeout=15,
-    ).json()
+        timeout=8,
+    )
+    wx_response.raise_for_status()
+    wx = wx_response.json()
     cur, day = wx.get("current", {}), wx.get("daily", {})
     return {
         "place": f"{place.get('name')}, {place.get('admin1', '')}, {place.get('country', '')}".replace(
@@ -408,13 +412,16 @@ def get_weather(location: str) -> dict[str, Any]:
             "sky": _WMO.get(cur.get("weather_code"), "unknown"),
         },
         "today": {
+            "date": (day.get("time") or [None])[0],
             "max_c": (day.get("temperature_2m_max") or [None])[0],
             "min_c": (day.get("temperature_2m_min") or [None])[0],
             "rain_chance_pct": (day.get("precipitation_probability_max") or [None])[0],
         },
         "tomorrow": {
+            "date": (day.get("time") or [None, None])[1],
             "max_c": (day.get("temperature_2m_max") or [None, None])[1],
             "min_c": (day.get("temperature_2m_min") or [None, None])[1],
+            "rain_chance_pct": (day.get("precipitation_probability_max") or [None, None])[1],
             "sky": _WMO.get((day.get("weather_code") or [None, None])[1], "unknown"),
         },
     }
@@ -1531,6 +1538,18 @@ _WEATHER_Q = re.compile(
     r"\b(?:weather|temperature|forecast|raining|humidity)\b.*?\b(?:in|at|for|of)\s+([^?!.]+)",
     re.I,
 )
+_JA_WEATHER_Q = re.compile(
+    r"(?:天気|天候|気温|天気予報|気象|降水確率|湿度|風速|雨が降|雨降|雪が降|雪降|晴れ|曇り|雷雨|明日.{0,6}[雨雪])"
+)
+_JA_PLACE_SUFFIX = re.compile(
+    r"([一-龯々ぁ-んァ-ヶー]{1,16}(?:都|道|府|県|市|区|町|村))"
+)
+_JA_WEATHER_PLACE = re.compile(
+    r"(?<![一-龯々ぁ-んァ-ヶー])(?!明日|今日|今夜|週末)"
+    r"([一-龯々ぁ-んァ-ヶー]{2,12})(?:の)?"
+    r"(?:(?:明日|今日|今夜|週末)の?)?(?:の)?"
+    r"(?:天気|天候|気温|予報|降水確率)"
+)
 _LIVE_Q = re.compile(
     r"\b(latest|current(?:ly)?|today'?s?|tonight|tomorrow|yesterday|this (?:week|month|year)"
     r"|right now|news|headlines?|price|cost|rate|stocks?|shares?|score|won|winner|results?"
@@ -1549,6 +1568,15 @@ _PERSONAL = re.compile(
     r"calendar|meetings?|screen|pc|computer|laptop|battery|cpu|disk|apps?|open|close|"
     r"bug bounty|time is it|the time|date today)\b",
     re.I,
+)
+_LIVE_Q_JA = re.compile(
+    r"(最新|現在|今日|本日|明日|昨日|今週|今月|今年|速報|ニュース|価格|値段|料金|相場|株価|"
+    r"試合|スコア|結果|優勝|選挙|発表|発売|開催|何時|何日|何人|誰が|どこで|いくら)"
+)
+_JA_SEARCH_INTENT = re.compile(r"(検索して|検索|調べて|調査して|調査|探して|比較して|最新情報)")
+_PERSONAL_JA = re.compile(
+    r"(私|僕|俺|自分|あなた|予定|カレンダー|メール|受信箱|リマインダー|覚えて|思い出して|"
+    r"画面|パソコン|PC|ファイル|パスワード|アカウント|設定|位置情報)"
 )
 
 
@@ -1634,6 +1662,7 @@ def _prefetch(conv: str, said: str, recent: str = "") -> str | None:
                     else "If the user named a different site or app, ignore this page."
                 )
             )
+    # Weather must be fetched before the model answers, including Japanese questions.
     m = _WEATHER_Q.search(ask)
     if m:
         place = re.sub(
@@ -1642,9 +1671,30 @@ def _prefetch(conv: str, said: str, recent: str = "") -> str | None:
             m.group(1),
             flags=re.I,
         ).strip(" ,")
+        if not place:
+            place = os.environ.get("ULTRON_HOME_CITY", "").strip()
         if place:
             return _run_tool(conv, "get_weather", {"location": place}, said)
-    if len(ask.split()) >= 2 and _LIVE_Q.search(ask) and not _PERSONAL.search(ask):
+
+    ja_weather = bool(_JA_WEATHER_Q.search(ask))
+    if ja_weather:
+        place_match = _JA_PLACE_SUFFIX.search(ask) or _JA_WEATHER_PLACE.search(ask)
+        place = place_match.group(1).strip() if place_match else ""
+        if not place:
+            place = os.environ.get("ULTRON_HOME_CITY", "").strip()
+        if place:
+            return _run_tool(conv, "get_weather", {"location": place}, said)
+        # Do not send a weather question to general web search; let the model
+        # ask for a city instead of returning unrelated or stale results.
+        return None
+
+    ja_search = bool(_LIVE_Q_JA.search(ask) or _JA_SEARCH_INTENT.search(ask))
+    if (
+        len(ask.strip()) >= 4
+        and (_LIVE_Q.search(ask) or ja_search)
+        and not _PERSONAL.search(ask)
+        and not _PERSONAL_JA.search(ask)
+    ):
         return _run_tool(conv, "web_search", {"query": ask}, said)
     return None
 

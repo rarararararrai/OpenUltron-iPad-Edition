@@ -1080,6 +1080,22 @@ export function UltronPage() {
       orbRef.current.tools = 0;
       go('thinking');
       say({ role: 'user', text });
+      // Translate English user turns for the transcript only; keep the model input untouched.
+      if (text && !/[ぁ-んァ-ヶ一-龯]/.test(text)) {
+        void translateForTranscript(text).then((translated) => {
+          if (runId !== runIdRef.current || !translated || translated === text) return;
+          setLog((items) => {
+            const next = [...items];
+            for (let i = next.length - 1; i >= 0; i--) {
+              if (next[i].role === 'user' && next[i].text === text) {
+                next[i] = { ...next[i], text: translated };
+                break;
+              }
+            }
+            return next;
+          });
+        });
+      }
       if (LEARN_VOICE.test(text)) setTour(VOICE);
 
       const view = onPhone() ? cameraCommand(text, camRef.current) : null;
@@ -1346,8 +1362,27 @@ export function UltronPage() {
           : 'AIから回答が返りませんでした。接続状態とモデル応答を確認してください。';
         setLog((l) => [...l.slice(0, -1), { role: 'system', text: reason }]);
       }
+      // Translate the completed answer in parallel with speech. The voice and
+      // conversation history keep the original; only the left transcript changes.
+      const transcriptReply = full
+        ? translateForTranscript(cleanForSpeech(full, s.creator))
+        : Promise.resolve('');
       speak(pending);
       await playing;
+      const translatedReply = await transcriptReply;
+      const originalReply = cleanForSpeech(full, s.creator);
+      if (runId === runIdRef.current && translatedReply && translatedReply !== originalReply) {
+        setLog((items) => {
+          const next = [...items];
+          for (let i = next.length - 1; i >= 0; i--) {
+            if (next[i].role === 'ultron' && next[i].text === originalReply) {
+              next[i] = { ...next[i], text: translatedReply };
+              break;
+            }
+          }
+          return next;
+        });
+      }
 
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
