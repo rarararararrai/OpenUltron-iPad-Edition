@@ -38,7 +38,7 @@ WORKDIR /app
 # only application code changes.
 COPY pyproject.toml uv.lock README.md ./
 RUN pip install --no-cache-dir uv && \
-    uv export --frozen --no-dev --extra server --no-emit-project > requirements.txt && \
+    uv export --frozen --no-dev --extra server --extra speech --no-emit-project > requirements.txt && \
     uv pip install --system --no-deps -r requirements.txt && \
     uv pip install --system --no-deps "maturin>=1.12.6,<2"
 
@@ -60,8 +60,8 @@ RUN uv pip install --system --no-deps . && \
         --out /tmp/openjarvis-rust-wheel && \
     uv pip install --system --no-deps /tmp/openjarvis-rust-wheel/*.whl && \
     python3 -c "import openjarvis_rust; print('openjarvis_rust ok')" && \
-    uv pip install --system --no-deps "edge-tts==7.3.1" "tabulate==0.10.0" && \
-    python3 -c "import edge_tts; print('edge_tts ok')" && \
+    uv pip install --system --no-deps "edge-tts==7.3.1" "tabulate==0.10.0" "scipy>=1.12" && \
+    python3 -c "import edge_tts, scipy.signal, faster_whisper; print('edge_tts ok')" && \
     python3 -m pip uninstall -y maturin && \
     rm -rf /tmp/openjarvis-rust-wheel rust
 
