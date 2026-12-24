@@ -62,6 +62,38 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Temporary authenticated smoke-test branch. Removed after one live inference check.
+    if (req.query?._smoke === '1') {
+      const supplied = Array.isArray(req.query?.token) ? req.query.token[0] : req.query?.token;
+      if (!process.env.ULTRON_SMOKE_TOKEN || supplied !== process.env.ULTRON_SMOKE_TOKEN) {
+        res.status(404).json({ detail: 'Not found' });
+        return;
+      }
+      const origin = new URL(process.env.ULTRON_API_URL);
+      const target = new URL('/v1/chat/completions', origin.origin);
+      const upstream = await fetch(target, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'qwen/qwen4-35b-a3b',
+          messages: [{ role: 'user', content: 'Reply with exactly: NVIDIA connection test successful.' }],
+          temperature: 0,
+          max_tokens: 40,
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(55_000),
+      });
+      const result = await upstream.text();
+      res.status(upstream.status);
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(result);
+      return;
+    }
+
     const target = getTargetUrl(req);
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) {
