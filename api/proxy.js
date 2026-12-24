@@ -22,6 +22,22 @@ const HOP_BY_HOP = new Set([
   'accept-encoding',
 ]);
 
+async function readRequestBody(req, maxBytes = 4 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buffer.length;
+    if (total > maxBytes) {
+      const error = new Error('Request body exceeds the 4 MiB proxy limit');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks, total);
+}
+
 function getTargetUrl(req) {
   const base = process.env.ULTRON_API_URL;
   if (!base) throw new Error('ULTRON_API_URL is not configured');
@@ -74,13 +90,16 @@ export default async function handler(req, res) {
 
     const method = req.method || 'GET';
     const hasBody = !['GET', 'HEAD'].includes(method);
-    const body = hasBody ? Readable.toWeb(req) : undefined;
+    // Buffer the small JSON/audio request before forwarding. Streaming an
+    // IncomingMessage through fetch() intermittently fails in Vercel's Node
+    // runtime with UND_ERR_SOCKET / "fetch failed" before Render sees the POST.
+    // Voice utterances are short and stay below this explicit 4 MiB guard.
+    const body = hasBody ? await readRequestBody(req) : undefined;
 
     const upstream = await fetch(target, {
       method,
       headers,
       body,
-      ...(hasBody ? { duplex: 'half' } : {}),
       redirect: 'manual',
       signal: AbortSignal.timeout(55_000),
     });
@@ -106,9 +125,16 @@ export default async function handler(req, res) {
       res.end();
       return;
     }
-    res.status(502).json({
-      detail: 'Could not reach the Ultron backend',
+    const cause = error && typeof error === 'object' ? error.cause : undefined;
+    console.error('[ultron-proxy] upstream request failed', {
+      message: error instanceof Error ? error.message : String(error),
+      causeCode: cause && typeof cause === 'object' ? cause.code : undefined,
+    });
+    const statusCode = error && typeof error === 'object' && Number.isInteger(error.statusCode) ? error.statusCode : 502;
+    res.status(statusCode).json({
+      detail: statusCode === 413 ? 'Request body is too large for the Ultron proxy' : 'Could not reach the Ultron backend',
       error: error instanceof Error ? error.message : 'Upstream request failed',
+      cause: cause && typeof cause === 'object' && typeof cause.code === 'string' ? cause.code : undefined,
     });
   }
 }
