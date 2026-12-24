@@ -298,12 +298,28 @@ def serve(
         from ultron.server.app import create_app
         from ultron.server.daemon import run_server
 
+        # Safari falls back to MediaRecorder + /v1/speech/transcribe. The hosted
+        # minimal mode previously skipped STT setup, so every such request got 501.
+        # Configure a small CPU Whisper backend lazily; weights load on first use.
+        speech_backend = None
+        try:
+            from ultron.speech.faster_whisper import FasterWhisperBackend
+            speech_backend = FasterWhisperBackend(
+                model_size=os.environ.get("ULTRON_STT_MODEL", "tiny"),
+                device="cpu",
+                compute_type="int8",
+            )
+            print("ULTRON_STARTUP: Whisper STT configured (lazy)", file=sys.stderr, flush=True)
+        except Exception as exc:
+            logger.warning("Whisper STT unavailable: %s", exc)
+
         app = create_app(
             engine,
             model_name,
             agent=None,
             bus=bus,
             engine_name=engine_name,
+            speech_backend=speech_backend,
             config=config,
             capability_policy=sec.capability_policy,
             rate_limiter=sec.rate_limiter,
