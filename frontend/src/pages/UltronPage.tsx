@@ -229,7 +229,7 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
       body: JSON.stringify({ ...body, stream: true }),
       signal: controller.signal,
     });
-    if (!res.ok || !res.body) throw new Error(\`\${url} → \${res.status}\`);
+    if (!res.ok || !res.body) throw new Error(url + ' → ' + res.status);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -279,7 +279,7 @@ async function completeOnce(url: string, body: object, signal: AbortSignal, head
       body: JSON.stringify({ ...body, stream: false }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(\`\${url} → \${res.status}\`);
+    if (!res.ok) throw new Error(url + ' → ' + res.status);
     const json = await res.json();
     if (json.error) throw new Error(json.error.message || 'AI completion error');
     const content = json.choices?.[0]?.message?.content;
