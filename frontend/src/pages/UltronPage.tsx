@@ -1047,7 +1047,7 @@ export function UltronPage() {
               // The cloud model is served by the authenticated Render backend.
               // The Vercel proxy injects the server-only API key; it is never sent
               // to browser JavaScript.
-              ['/v1/chat/completions', { ...body, model: 'meta/llama-3.3-70b-instruct' }, authHeaders()],
+              ['/v1/chat/completions', { ...body, model: 'qwen/qwen4-35b-a3b' }, authHeaders()],
             ];
 
       const alone = isSynced()
