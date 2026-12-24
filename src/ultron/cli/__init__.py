@@ -105,10 +105,14 @@ elif not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
     # graph happens only after Click has entered the command callback.
     @click.command("serve")
     @click.option("--host", default=None, help="Bind address (default: config).")
-    @click.option("--port", default=None, type=int, help="Port number (default: config).")
+    @click.option(
+        "--port", default=None, type=int, help="Port number (default: config)."
+    )
     @click.option("-e", "--engine", "engine_key", default=None, help="Engine backend.")
     @click.option("-m", "--model", "model_name", default=None, help="Default model.")
-    @click.option("-a", "--agent", "agent_name", default=None, help="Agent for chat requests.")
+    @click.option(
+        "-a", "--agent", "agent_name", default=None, help="Agent for chat requests."
+    )
     @click.pass_context
     def _lazy_serve(ctx, host, port, engine_key, model_name, agent_name):
         print("ULTRON_STARTUP: lazy serve command entered", file=sys.stderr, flush=True)
@@ -126,7 +130,6 @@ elif not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
     cli.add_command(_lazy_serve, "serve")
 elif not _DATA_BOUNDARY_BOOTSTRAP:
     from ultron.cli._bootstrap import bootstrap_cmd
-    from ultron.cli.scan_cmd import scan
     from ultron.cli.add_cmd import add
     from ultron.cli.agent_cmd import agent
     from ultron.cli.ask import ask
@@ -154,6 +157,7 @@ elif not _DATA_BOUNDARY_BOOTSTRAP:
     from ultron.cli.pearl_cmd import pearl
     from ultron.cli.quickstart_cmd import quickstart
     from ultron.cli.registry_cmd import registry
+    from ultron.cli.scan_cmd import scan
     from ultron.cli.scheduler_cmd import scheduler
     from ultron.cli.self_update_cmd import self_update
     from ultron.cli.serve import serve
