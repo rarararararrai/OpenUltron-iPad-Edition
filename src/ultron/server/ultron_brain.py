@@ -431,14 +431,12 @@ def get_weather(location: str) -> dict[str, Any]:
     last_error = "指定された地域が見つかりませんでした。"
     for candidate in candidates:
         try:
+            geo_params = {"name": candidate, "count": 5, "language": "ja"}
+            if candidate.endswith(("市", "区", "町", "村")):
+                geo_params["countryCode"] = "JP"
             geo_response = httpx.get(
                 "https://geocoding-api.open-meteo.com/v1/search",
-                params={
-                    "name": candidate,
-                    "count": 5,
-                    "language": "ja",
-                    "countryCode": "JP" if candidate.endswith(("市", "区", "町", "村")) else None,
-                },
+                params=geo_params,
                 timeout=8,
             )
             geo_response.raise_for_status()
@@ -463,8 +461,14 @@ def get_weather(location: str) -> dict[str, Any]:
             params={
                 "latitude": place["latitude"],
                 "longitude": place["longitude"],
-                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
-                "daily": "time,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+                "current": (
+                    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                    "weather_code,wind_speed_10m"
+                ),
+                "daily": (
+                    "time,temperature_2m_max,temperature_2m_min,"
+                    "precipitation_probability_max,weather_code"
+                ),
                 "timezone": "auto",
                 "forecast_days": 7,
             },
@@ -473,8 +477,12 @@ def get_weather(location: str) -> dict[str, Any]:
         wx_response.raise_for_status()
         wx = wx_response.json()
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        return _weather_fallback(location, f"予報データの取得に失敗しました（{type(exc).__name__}）。")
+        return _weather_fallback(
+            location, f"予報データの取得に失敗しました（{type(exc).__name__}）。"
+        )
 
+    if not isinstance(wx, dict):
+        return _weather_fallback(location, "予報データの形式が正しくありません。")
     cur, day = wx.get("current", {}), wx.get("daily", {})
     if not isinstance(cur, dict) or not isinstance(day, dict):
         return _weather_fallback(location, "予報データの形式が正しくありません。")
