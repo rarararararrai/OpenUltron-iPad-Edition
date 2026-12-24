@@ -1082,6 +1082,7 @@ export function UltronPage() {
       // The brain adds live data, Gmail, PC control, memory and reminders,
       // streamed so speech starts on the first sentence. If it fails before
       // answering, we fall back to plain streaming chat below.
+      let brainError = '';
       if (s.model !== LOCAL_MODEL && isSynced()) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
@@ -1121,8 +1122,9 @@ export function UltronPage() {
             events.forEach(onEvent);
             if (chunk) feed(chunk);
           }
-        } catch {
+        } catch (error) {
           if (runId !== runIdRef.current) return;
+          brainError = error instanceof Error ? error.message : String(error);
         } finally {
           orbRef.current.tools = 0;
           pollRef.current?.(); // "vision mode" and similar commands show at once
@@ -1163,12 +1165,13 @@ export function UltronPage() {
       if (alone.length && !full)
         setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
-        // An empty answer means the server heard Ultron's own voice (from this or the
-        // desktop app) and dropped it: take the misheard line back out, quietly.
-        // (Real failures never come back empty: they say sorry or use the local model.)
+        // Do not silently classify every empty response as an own-voice echo.
+        // Keep the user's visible message and show a useful failure state.
         historyRef.current.pop();
-        if (!isSynced()) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
-        else setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignored “${text}” (my own voice).` }]);
+        const reason = brainError
+          ? `AIから回答を受信できませんでした（${brainError}）。`
+          : 'AIから回答が返りませんでした。接続状態とモデル応答を確認してください。';
+        setLog((l) => [...l.slice(0, -1), { role: 'system', text: reason }]);
       }
       speak(pending);
       await playing;
