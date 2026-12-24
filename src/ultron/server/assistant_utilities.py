@@ -144,7 +144,11 @@ def calculate(expression: str) -> dict:
             and not node.keywords
             and len(node.args) <= 3
         ):
-            values = (visit(arg, depth + 1) for arg in node.args)
+            values = [visit(arg, depth + 1) for arg in node.args]
+            if node.func.id == "round" and len(values) == 2:
+                if not values[1].is_integer():
+                    raise ValueError("round() digits must be an integer.")
+                values[1] = int(values[1])
             return _finite(_FUNCTIONS[node.func.id](*values))
         raise ValueError(
             "Only basic arithmetic and approved math functions are allowed."

@@ -135,6 +135,7 @@ def test_the_model_sees_names_not_numbers():
 def test_open_reuses_an_open_app_and_tab(monkeypatch):
     from ultron.server import pc_control
 
+    monkeypatch.setattr(pc_control, "_has_local_desktop", lambda: True)
     focused = []
     monkeypatch.setattr(
         pc_control, "_running", lambda app: 42 if app == "calculator" else None
@@ -187,6 +188,7 @@ def test_open_app_understands_edge_browser(monkeypatch):
     from ultron.server import pc_control
 
     asked = []
+    monkeypatch.setattr(pc_control, "_has_local_desktop", lambda: True)
     monkeypatch.setattr(pc_control, "_running", lambda app: asked.append(app))
     monkeypatch.setattr(pc_control, "_MAC", False)  # the Windows alias list
     monkeypatch.setattr(pc_control, "open_path", lambda target: None)

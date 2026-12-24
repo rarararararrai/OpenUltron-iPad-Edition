@@ -9,6 +9,7 @@ from ultron.server import pc_control
 
 def test_open_website_does_not_reopen_the_same_site(monkeypatch):
     opened = []
+    monkeypatch.setattr(pc_control, "_has_local_desktop", lambda: True)
     monkeypatch.setattr(pc_control.webbrowser, "open", opened.append)
     monkeypatch.setattr(pc_control, "_OPENED", {})
     monkeypatch.setattr(pc_control, "_showing", lambda site: False)
