@@ -707,6 +707,7 @@ export function UltronPage() {
     rec.start();
     recorderRef.current = rec;
     Object.assign(vadRef.current, { speech: false, aboveSince: 0, belowSince: 0, recStart: performance.now() });
+    setHeardLive('マイク待機中…');
   }, []);
 
   const stopRecorder = useCallback(
@@ -1381,12 +1382,23 @@ export function UltronPage() {
 
   const finishUtterance = useCallback(async () => {
     go('thinking');
+    setHeardLive('文字起こし中…');
     const blob = await stopRecorder();
-    console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes');
-    if (!blob || blob.size < 2000) return resume();
+    console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes', blob?.type ?? '');
+    if (!blob || blob.size < 2000) {
+      setHeardLive('');
+      return resume();
+    }
     try {
+      // Safari commonly records audio/mp4; pass the matching extension to the decoder.
+      const mime = (blob.type || '').toLowerCase();
+      const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
+      const language = settingsRef.current.lang.split('-')[0];
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
-      const [{ text }, owner] = await Promise.all([transcribeAudio(blob, 'utterance.webm'), isOwnerBlob(blob)]);
+      const [{ text }, owner] = await Promise.all([
+        transcribeAudio(blob, 'utterance.' + extension, language),
+        isOwnerBlob(blob),
+      ]);
       const said = (text || '').trim();
       // Whisper has no interim results. Surface its completed transcript in the
       // left conversation panel before routing it to the assistant.
@@ -1443,7 +1455,7 @@ export function UltronPage() {
       pcmRef.current = ring;
       streamRef.current = stream;
       micAnalyserRef.current = mic;
-      vadRef.current.floor = 0.01;
+      vadRef.current.floor = 0.003;
       if (phaseRef.current === 'idle') resume();
     } catch (e) {
       orbBeat('errorAt');
@@ -1635,11 +1647,11 @@ export function UltronPage() {
 
       if (p === 'listening' && recorderRef.current) {
         const v = vadRef.current;
-        const baseThreshold = (THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018) * 0.75;
-        // Safari's MediaRecorder/Whisper path relies on this VAD. The previous
-        // floor * 3 threshold was too aggressive on quiet laptop/iPad microphones,
-        // so speech never ended up being transcribed or sent to the AI.
-        const thr = Math.max(baseThreshold, Math.min(v.floor * 1.6, 0.018));
+        const baseThreshold = THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018;
+        // Safari uses MediaRecorder rather than interim SpeechRecognition.
+        // Start from a low calibrated noise floor and adapt without imposing
+        // a fixed high threshold on quiet built-in microphones.
+        const thr = Math.max(0.003, Math.min(baseThreshold * 0.65, v.floor * 1.8 + 0.002));
         if (!v.speech) v.floor = v.floor * 0.98 + Math.min(micLevel, 0.05) * 0.02;
         if (micLevel > thr) {
           v.belowSince = 0;
@@ -1647,6 +1659,7 @@ export function UltronPage() {
           if (!v.speech && t - v.aboveSince > ONSET_MS) {
             v.speech = true;
             v.speechStart = t;
+            setHeardLive('音声を検出しました。認識中…');
           }
         } else {
           v.aboveSince = 0;
