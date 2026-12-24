@@ -9,14 +9,9 @@ services:
     region: oregon
     dockerfilePath: ./deploy/docker/Dockerfile
     dockerContext: .
-    # Render's Docker Command is a complete startup command; include the CLI
-    # executable explicitly. Render's default web-service port is 10000.
-    # Pin PORT and the CLI argument
-    # to that same value because Docker commands do not interpolate `$PORT`.
-    # Pin a cloud model as well as the engine. The repository's default model
-    # is local-only, so omitting this would make `ultron serve` reject the
-    # otherwise healthy cloud engine during startup.
-    dockerCommand: ultron --verbose serve --host 0.0.0.0 --port 10000 --engine nim --model meta/llama-3.3-70b-instruct
+    # Use a model that is currently advertised by the configured NVIDIA NIM API.
+    # The previous meta/llama-3.3-70b-instruct ID was absent from /v1/models.
+    dockerCommand: ultron --verbose serve --host 0.0.0.0 --port 10000 --engine nim --model qwen/qwen4-35b-a3b
     healthCheckPath: /health
     autoDeploy: true
     envVars:
