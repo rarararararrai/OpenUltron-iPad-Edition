@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 
 export const config = {
   api: { bodyParser: false },
-  maxDuration: 300,
+  maxDuration: 60,
 };
 
 const HOP_BY_HOP = new Set([
@@ -77,7 +77,7 @@ export default async function handler(req, res) {
       body,
       ...(hasBody ? { duplex: 'half' } : {}),
       redirect: 'manual',
-      signal: AbortSignal.timeout(295_000),
+      signal: AbortSignal.timeout(55_000),
     });
 
     res.status(upstream.status);
