@@ -132,6 +132,44 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<Verdi
   return checkOwnerPcm(pcm, ring.rate);
 }
 
+/** Encode the mic ring-buffer slice as mono 16 kHz PCM WAV.
+ * Safari's MediaRecorder container/stop events are inconsistent; the WebAudio
+ * ring is already recording the same microphone stream, so use it directly. */
+function ringSliceToWav(ring: Ring, from: number, to: number): Blob | null {
+  const sourceLength = Math.min(Math.max(0, Math.floor(to - from)), ring.buf.length);
+  if (sourceLength < ring.rate * 0.25) return null;
+  const targetRate = 16000;
+  const targetLength = Math.floor(sourceLength * targetRate / ring.rate);
+  if (!targetLength) return null;
+  const buffer = new ArrayBuffer(44 + targetLength * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, 36 + targetLength * 2, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, 'data');
+  view.setUint32(40, targetLength * 2, true);
+  const sampleAt = (index: number) => ring.buf[(Math.floor(from) + index) % ring.buf.length];
+  for (let i = 0; i < targetLength; i++) {
+    const position = i * ring.rate / targetRate;
+    const left = Math.floor(position);
+    const fraction = position - left;
+    const sample = Math.max(-1, Math.min(1, sampleAt(left) * (1 - fraction) + sampleAt(Math.min(left + 1, sourceLength - 1)) * fraction));
+    view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem('ultron.settings') || '{}');
@@ -592,7 +630,7 @@ export function UltronPage() {
   const outAnalyserRef = useRef<AnalyserNode | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const vadRef = useRef({ floor: 0.01, aboveSince: 0, belowSince: 0, speech: false, speechStart: 0, recStart: 0 });
+  const vadRef = useRef({ floor: 0.01, aboveSince: 0, belowSince: 0, speech: false, speechStart: 0, speechFrom: 0, recStart: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -706,7 +744,7 @@ export function UltronPage() {
     rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
     rec.start();
     recorderRef.current = rec;
-    Object.assign(vadRef.current, { speech: false, aboveSince: 0, belowSince: 0, recStart: performance.now() });
+    Object.assign(vadRef.current, { speech: false, aboveSince: 0, belowSince: 0, speechFrom: 0, recStart: performance.now() });
     setHeardLive('マイク待機中…');
   }, []);
 
@@ -1397,20 +1435,25 @@ export function UltronPage() {
   const finishUtterance = useCallback(async () => {
     go('thinking');
     setHeardLive('文字起こし中…');
-    const blob = await stopRecorder();
-    console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes', blob?.type ?? '');
+    // Prefer raw WebAudio samples over MediaRecorder. This avoids Safari's
+    // intermittent MP4/WebM container and stop-event failures entirely.
+    const ring = pcmRef.current;
+    const from = vadRef.current.speechFrom;
+    const to = ring?.pos ?? 0;
+    const pcmBlob = ring && to > from ? ringSliceToWav(ring, from, to) : null;
+    // Stop the recorder for cleanup, but do not wait for Safari's stop event:
+    // the WAV has already been built from the live microphone ring.
+    void stopRecorder();
+    const blob = pcmBlob;
+    console.info('[ultron] utterance PCM captured:', blob?.size ?? 0, 'bytes');
     if (!blob || blob.size < 2000) {
       setHeardLive('');
       return resume();
     }
     try {
-      // Safari commonly records audio/mp4; pass the matching extension to the decoder.
-      const mime = (blob.type || '').toLowerCase();
-      const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
       const language = settingsRef.current.lang.split('-')[0];
-      // Only the owner's voice gets answered here too (a no-op until a voice is learned).
-      // Voice identity decoding is optional and must never block a valid transcript.
-      // Some Safari builds can stall OfflineAudioContext.decodeAudioData on MP4 blobs.
+      // Only the owner's voice gets answered here too. WAV decoding is local,
+      // but keep it bounded so it can never block a valid transcript.
       const ownerCheck = Promise.race<Verdict>([
         isOwnerBlob(blob),
         new Promise<Verdict>((resolve) =>
@@ -1418,7 +1461,7 @@ export function UltronPage() {
         ),
       ]).catch(() => ({ owner: true, short: false }));
       const [{ text }, owner] = await Promise.all([
-        transcribeAudio(blob, 'utterance.' + extension, language),
+        transcribeAudio(blob, 'utterance.wav', language),
         ownerCheck,
       ]);
       const said = (text || '').trim();
@@ -1686,6 +1729,9 @@ export function UltronPage() {
           if (!v.speech && t - v.aboveSince > ONSET_MS) {
             v.speech = true;
             v.speechStart = t;
+            const ring = pcmRef.current;
+            // Keep a quarter-second of pre-roll so the first consonant is not cut off.
+            v.speechFrom = ring ? Math.max(0, ring.pos - Math.round(ring.rate * 0.25)) : 0;
             setHeardLive('音声を検出しました。認識中…');
           }
         } else {
