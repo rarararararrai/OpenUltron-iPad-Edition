@@ -388,7 +388,7 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
   // Whisper may need extra time on a cold start, but a stalled upload or worker
   // must never leave the voice HUD in "文字起こし中…" indefinitely.
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 90000);
+  const timeout = window.setTimeout(() => controller.abort(), 50000);
   try {
   if (isTauri()) {
     try {
@@ -422,7 +422,7 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
   }
   return await res.json();
   } catch (err) {
-    if (controller.signal.aborted) throw new Error('音声認識サーバーが90秒以内に応答しませんでした。サーバーの起動状態を確認してください。');
+    if (controller.signal.aborted) throw new Error('音声認識サーバーが50秒以内に応答しませんでした。サーバーの起動状態を確認してください。');
     throw err instanceof Error ? err : new Error(String(err));
   } finally {
     window.clearTimeout(timeout);
