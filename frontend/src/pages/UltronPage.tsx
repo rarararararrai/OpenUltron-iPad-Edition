@@ -217,7 +217,11 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   if (signal.aborted) relayAbort();
   else signal.addEventListener('abort', relayAbort, { once: true });
   let timedOut = false;
-  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+  let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+  const resetTimer = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+  };
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -232,6 +236,7 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
     for (;;) {
       const { done, value } = await reader.read();
       if (done) return;
+      resetTimer();
       buf += dec.decode(value, { stream: true });
       const lines = buf.split('\n');
       buf = lines.pop() || '';
