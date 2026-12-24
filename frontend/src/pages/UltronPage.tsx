@@ -1158,9 +1158,11 @@ export function UltronPage() {
         ? [] // the phone's own brains answer below
         : onPhone()
           ? [[`${hub()}/v1/chat/completions`, { ...body, model: LOCAL_MODEL }, authHeaders()]] // /omni is the PC's dev proxy only
-          : s.model === LOCAL_MODEL
+          : s.model === LOCAL_MODEL && isTauri()
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
+              // Browser/iPad builds never have the local Ollama runtime. Even if
+              // an old saved setting says qwen3.5:2b, route web chats to cloud NIM.
               // The cloud model is served by the authenticated Render backend.
               // The Vercel proxy injects the server-only API key; it is never sent
               // to browser JavaScript.
