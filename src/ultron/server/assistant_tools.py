@@ -376,11 +376,18 @@ def _warm_vision() -> None:
         logger.warning("Couldn't preload %s: %s", VISION_MODEL, exc)
 
 
+def _should_warm_local_vision() -> bool:
+    """Avoid probing a local Ollama daemon in the hosted minimal-server mode."""
+    minimal = os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").strip().lower()
+    return minimal not in {"1", "true", "yes", "on"}
+
+
 def start() -> None:
     threading.Thread(target=_scheduler, name="ultron-scheduler", daemon=True).start()
-    threading.Thread(
-        target=_warm_vision, name="ultron-warm-vision", daemon=True
-    ).start()
+    if _should_warm_local_vision():
+        threading.Thread(
+            target=_warm_vision, name="ultron-warm-vision", daemon=True
+        ).start()
 
 
 # -- calendar ---------------------------------------------------------------------

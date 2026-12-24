@@ -357,6 +357,26 @@ async function translateForTranscript(text: string): Promise<string> {
   }
 }
 
+/** Translate Japanese typed input to English before it reaches Ultron's brain. */
+async function translateTypedToEnglish(text: string): Promise<string> {
+  if (!/[ぁ-んァ-ヶ一-龯]/.test(text)) return text;
+  try {
+    const translated = await completeOnce('/v1/chat/completions', {
+      model: 'qwen/qwen4-35b-a3b',
+      messages: [
+        { role: 'system', content: 'Translate the user message into clear, natural English for an AI assistant. Preserve the exact intent, names, numbers, URLs, and commands. Do not answer the message or add explanations. Return only the English translation.' },
+        { role: 'user', content: text },
+      ],
+      temperature: 0.1,
+      max_tokens: 700,
+    }, new AbortController().signal, authHeaders());
+    return translated.trim() || text;
+  } catch (error) {
+    console.warn('[ultron] Japanese input translation failed:', error);
+    return text;
+  }
+}
+
 /** Ultron's voice from the local server (deep neural voice + metallic effect). */
 async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
   const r = await fetch(hub() + '/v1/ultron/speak', {
@@ -1146,7 +1166,10 @@ export function UltronPage() {
       if (h.length && h[h.length - 1].role === 'user')
         h.push({ role: 'assistant', content: `${replyRef.current} (cut off: the user spoke again)`.trim() });
       replyRef.current = '';
-      historyRef.current.push({ role: 'user', content: text });
+      // Typed Japanese is translated to English for Ultron's brain; keep the visible log in Japanese.
+      const brainInput = spoken ? text : await translateTypedToEnglish(text);
+      if (runId !== runIdRef.current) return;
+      historyRef.current.push({ role: 'user', content: brainInput });
       // A worked example pins the persona harder than the system prompt alone:
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
       const persona = [

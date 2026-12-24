@@ -43,3 +43,8 @@ services:
       # Start the lightweight HTTP API first on Render's small free instance.
       - key: OPENJARVIS_MINIMAL_SERVER
         value: "true"
+
+      # The standalone Ultron brain must use the same hosted NVIDIA NIM route,
+      # not the default local OmniRoute service that does not exist on Render.
+      - key: ULTRON_PROVIDER
+        value: nvidia
