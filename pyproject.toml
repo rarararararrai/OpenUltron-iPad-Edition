@@ -99,6 +99,8 @@ server = [
     "uvicorn>=0.30",
     "pydantic>=2.0",
     "python-multipart>=0.0.9",
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
 ]
 desktop = [
     "fastapi>=0.110",

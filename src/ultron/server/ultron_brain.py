@@ -393,13 +393,28 @@ def get_weather(location: str) -> dict[str, Any]:
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
             "daily": "time,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
             "timezone": "auto",
-            "forecast_days": 2,
+            "forecast_days": 7,
         },
         timeout=8,
     )
     wx_response.raise_for_status()
     wx = wx_response.json()
     cur, day = wx.get("current", {}), wx.get("daily", {})
+    times = day.get("time") or []
+    highs = day.get("temperature_2m_max") or []
+    lows = day.get("temperature_2m_min") or []
+    rain = day.get("precipitation_probability_max") or []
+    codes = day.get("weather_code") or []
+    next_7_days = [
+        {
+            "date": times[i],
+            "max_c": highs[i] if i < len(highs) else None,
+            "min_c": lows[i] if i < len(lows) else None,
+            "rain_chance_pct": rain[i] if i < len(rain) else None,
+            "sky": _WMO.get(codes[i], "unknown") if i < len(codes) else "unknown",
+        }
+        for i in range(min(7, len(times)))
+    ]
     return {
         "place": f"{place.get('name')}, {place.get('admin1', '')}, {place.get('country', '')}".replace(
             ", ,", ","
@@ -416,6 +431,7 @@ def get_weather(location: str) -> dict[str, Any]:
             "max_c": (day.get("temperature_2m_max") or [None])[0],
             "min_c": (day.get("temperature_2m_min") or [None])[0],
             "rain_chance_pct": (day.get("precipitation_probability_max") or [None])[0],
+            "sky": _WMO.get((day.get("weather_code") or [None])[0], "unknown"),
         },
         "tomorrow": {
             "date": (day.get("time") or [None, None])[1],
@@ -424,12 +440,13 @@ def get_weather(location: str) -> dict[str, Any]:
             "rain_chance_pct": (day.get("precipitation_probability_max") or [None, None])[1],
             "sky": _WMO.get((day.get("weather_code") or [None, None])[1], "unknown"),
         },
+        "next_7_days": next_7_days,
     }
 
 
-# Each free engine fails often (rate limits, empty pages), so ask several at once
-# and keep the first one that answers. ponytail: no ranking or merging; add a paid
-# search API (Brave/Tavily key) if even this misses too much.
+# Free search engines fail independently (rate limits, empty pages). Query them
+# concurrently, merge their results, and deduplicate URLs instead of trusting the
+# first engine that responds.
 _SEARCH_ENGINES = ("yandex", "yahoo", "google", "bing", "auto")
 
 
@@ -447,26 +464,34 @@ def web_search(query: str) -> list[dict[str, str]]:
         pool.submit(DDGS().text, query, max_results=5, backend=be)
         for be in _SEARCH_ENGINES
     ]
+    results: dict[str, dict[str, str]] = {}
     try:
         for job in as_completed(jobs, timeout=12):
             try:
                 hits = job.result()
-            except Exception:  # this engine failed; another may answer
+            except Exception:  # one engine failing must not discard other results
                 continue
-            if hits:
-                return [
-                    {
-                        "title": r.get("title", ""),
-                        "link": r.get("href", ""),
-                        "snippet": (r.get("body") or "")[:300],
-                    }
-                    for r in hits
-                ]
+            for item in hits or []:
+                link = str(item.get("href") or "").strip()
+                if not link.startswith(("https://", "http://")):
+                    continue
+                key = link.rstrip("/").lower()
+                if key in results:
+                    continue
+                results[key] = {
+                    "title": str(item.get("title") or "")[:200],
+                    "link": link,
+                    "snippet": str(item.get("body") or "")[:300],
+                }
+                if len(results) >= 8:
+                    break
+            if len(results) >= 8:
+                break
     except Timeout:
         pass
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-    return []
+    return list(results.values())
 
 
 _GUARD_INTRO = (

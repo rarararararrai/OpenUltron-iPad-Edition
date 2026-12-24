@@ -52,3 +52,70 @@ def test_japanese_current_news_uses_web_search(tool_calls):
 def test_japanese_personal_schedule_is_not_sent_to_web_search(tool_calls):
     assert brain._prefetch("voice", "明日の自分の予定を確認して") is None
     assert tool_calls == []
+
+
+
+def test_japanese_web_search_merges_and_deduplicates_results(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    class FakeDDGS:
+        def text(self, query, max_results, backend):
+            assert query == "最新のAIニュース"
+            assert max_results == 5
+            return [
+                {"title": f"{backend} result", "href": "https://same.example/article", "body": "same"},
+                {"title": f"{backend} unique", "href": f"https://{backend}.example/news", "body": "unique"},
+            ]
+
+    monkeypatch.setitem(sys.modules, "ddgs", SimpleNamespace(DDGS=FakeDDGS))
+    monkeypatch.setattr(brain, "_SEARCH_ENGINES", ("engine-a", "engine-b"))
+    results = brain.web_search("最新のAIニュース")
+    assert len(results) == 3
+    assert len({item["link"] for item in results}) == 3
+    assert all(item["link"].startswith("https://") for item in results)
+
+
+def test_weather_returns_seven_day_forecast(monkeypatch):
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    days = [f"2026-12-{25 + i:02d}" for i in range(7)]
+    calls = []
+
+    def fake_get(url, *, params, timeout):
+        calls.append((url, params, timeout))
+        if "geocoding" in url:
+            return FakeResponse({
+                "results": [{
+                    "name": "福井市",
+                    "admin1": "福井県",
+                    "country": "日本",
+                    "latitude": 36.06,
+                    "longitude": 136.22,
+                }]
+            })
+        return FakeResponse({
+            "current": {"temperature_2m": 8, "weather_code": 3},
+            "daily": {
+                "time": days,
+                "temperature_2m_max": [10] * 7,
+                "temperature_2m_min": [2] * 7,
+                "precipitation_probability_max": [30] * 7,
+                "weather_code": [3] * 7,
+            },
+        })
+
+    monkeypatch.setattr(brain.httpx, "get", fake_get)
+    result = brain.get_weather("福井市")
+    assert result["tomorrow"]["date"] == days[1]
+    assert result["tomorrow"]["rain_chance_pct"] == 30
+    assert len(result["next_7_days"]) == 7
+    assert calls[0][2] <= 8 and calls[1][2] <= 8

@@ -716,12 +716,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         parts = {
             "weather": (lambda: ultron_brain.get_weather(city)) if city else None,
             "email": lambda: ultron_brain.check_email(3),
-            "calendar": lambda: calendar_events("today"),
+            "calendar": (
+                lambda: calendar_events("today")
+                if os.environ.get("GOOGLE_CALENDAR_ICS", "").strip().startswith("https://")
+                else None
+            ),
             "news": lambda: [
                 {"title": n.get("title"), "source": n.get("source")}
                 for n in __import__("ddgs")
                 .DDGS()
-                .news("India top news today", max_results=4)
+                .news("日本 国内 ニュース 今日", max_results=4)
             ],
         }
         for key, fn in parts.items():
@@ -729,7 +733,11 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 brief[key] = (
                     fn()
                     if fn
-                    else "unknown city: ask the user to say 'remember I live in <city>'"
+                    else (
+                        "home city is not configured; ask the user which city to use for weather"
+                        if key == "weather"
+                        else "Google Calendar is not connected; do not report a service error"
+                    )
                 )
             except Exception as exc:
                 brief[key] = f"unavailable ({exc})"
