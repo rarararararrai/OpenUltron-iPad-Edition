@@ -17,6 +17,7 @@ const HOP_BY_HOP = new Set([
   'host',
   'content-length',
   'authorization',
+  'origin',
   'cookie',
   'accept-encoding',
 ]);
