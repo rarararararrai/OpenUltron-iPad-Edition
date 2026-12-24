@@ -1946,9 +1946,10 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
         if weather_failed:
             instruction = (
                 "A live weather lookup was attempted for the user's request but failed. "
-                "This is the actual diagnostic, not a lack of tools: explain briefly in Japanese "
-                "that the weather provider could not return data, do not invent any forecast, "
-                "and do not claim that you have no way to check weather. Diagnostic:\n"
+                "This is the actual diagnostic, not a lack of tools: explain briefly "
+                "in Japanese that the weather provider could not return data, do not "
+                "invent any forecast, and do not claim that you have no way to check "
+                "weather. Diagnostic:\n"
             )
         else:
             instruction = (
