@@ -1443,8 +1443,8 @@ export function UltronPage() {
     const pcmBlob = ring && to > from ? ringSliceToWav(ring, from, to) : null;
     // Stop the recorder for cleanup, but do not wait for Safari's stop event:
     // the WAV has already been built from the live microphone ring.
-    void stopRecorder();
-    const blob = pcmBlob;
+    const recorderStop = stopRecorder();
+    const blob = pcmBlob ?? await recorderStop;
     console.info('[ultron] utterance PCM captured:', blob?.size ?? 0, 'bytes');
     if (!blob || blob.size < 2000) {
       setHeardLive('');
