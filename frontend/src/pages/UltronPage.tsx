@@ -1364,14 +1364,15 @@ export function UltronPage() {
       }
       // Translate the completed answer in parallel with speech. The voice and
       // conversation history keep the original; only the left transcript changes.
+      const originalReply = cleanForSpeech(full, s.creator);
       const transcriptReply = full
-        ? translateForTranscript(cleanForSpeech(full, s.creator))
+        ? translateForTranscript(originalReply)
         : Promise.resolve('');
       speak(pending);
       await playing;
-      const translatedReply = await transcriptReply;
-      const originalReply = cleanForSpeech(full, s.creator);
-      if (runId === runIdRef.current && translatedReply && translatedReply !== originalReply) {
+      // Transcript translation is non-blocking: never delay the next listening turn.
+      void transcriptReply.then((translatedReply) => {
+        if (runId !== runIdRef.current || !translatedReply || translatedReply === originalReply) return;
         setLog((items) => {
           const next = [...items];
           for (let i = next.length - 1; i >= 0; i--) {
@@ -1382,7 +1383,7 @@ export function UltronPage() {
           }
           return next;
         });
-      }
+      });
 
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
