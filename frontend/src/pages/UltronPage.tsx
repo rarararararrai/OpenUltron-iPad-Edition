@@ -1084,6 +1084,13 @@ export function UltronPage() {
       // answering, we fall back to plain streaming chat below.
       let brainError = '';
       if (s.model !== LOCAL_MODEL && isSynced()) {
+        // The tool-capable brain can stall before its first text token (for example,
+        // while prefetching live context). Give it a bounded window, then let the
+        // ordinary Qwen chat route answer instead of leaving the HUD on Processing.
+        const brainAbort = new AbortController();
+        const stopBrain = () => brainAbort.abort();
+        abort.signal.addEventListener('abort', stopBrain, { once: true });
+        const brainTimer = window.setTimeout(() => brainAbort.abort(), 25000);
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
@@ -1096,7 +1103,7 @@ export function UltronPage() {
               events: true,
               image: image || undefined,
             }),
-            signal: abort.signal,
+            signal: brainAbort.signal,
           });
           if (!r.ok || !r.body) throw new Error(`brain ${r.status}`);
           const reader = r.body.getReader();
@@ -1124,8 +1131,15 @@ export function UltronPage() {
           }
         } catch (error) {
           if (runId !== runIdRef.current) return;
-          brainError = error instanceof Error ? error.message : String(error);
+          brainError = brainAbort.signal.aborted && !abort.signal.aborted
+            ? '高度処理が25秒以内に応答しなかったため、通常のQwen回答へ切り替えました'
+            : error instanceof Error ? error.message : String(error);
+          if (!abort.signal.aborted) {
+            setLog((l) => [...l.slice(0, -1), { role: 'system', text: '高度な処理の応答が遅いため、通常のQwen回答に切り替えています。' }, l[l.length - 1]]);
+          }
         } finally {
+          window.clearTimeout(brainTimer);
+          abort.signal.removeEventListener('abort', stopBrain);
           orbRef.current.tools = 0;
           pollRef.current?.(); // "vision mode" and similar commands show at once
         }
