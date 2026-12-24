@@ -1541,14 +1541,18 @@ _WEATHER_Q = re.compile(
 _JA_WEATHER_Q = re.compile(
     r"(?:天気|天候|気温|天気予報|気象|降水確率|湿度|風速|雨が降|雨降|雪が降|雪降|晴れ|曇り|雷雨|明日.{0,6}[雨雪])"
 )
+_JA_PLACE_AFTER_DATE = re.compile(
+    r"(?:明日|今日|今夜|週末)の([一-龯々ぁ-んァ-ヶー]{1,12}(?:都|道|府|県|市|区|町|村))"
+)
 _JA_PLACE_SUFFIX = re.compile(
-    r"([一-龯々ぁ-んァ-ヶー]{1,16}(?:都|道|府|県|市|区|町|村))"
+    r"(?:^|[、,。！？\\s])((?!(?:明日|今日|今夜|週末))[一-龯々ぁ-んァ-ヶー]{1,12}(?:都|道|府|県|市|区|町|村))"
 )
 _JA_WEATHER_PLACE = re.compile(
-    r"(?<![一-龯々ぁ-んァ-ヶー])(?!明日|今日|今夜|週末)"
-    r"([一-龯々ぁ-んァ-ヶー]{2,12})(?:の)?"
-    r"(?:(?:明日|今日|今夜|週末)の?)?(?:の)?"
-    r"(?:天気|天候|気温|予報|降水確率)"
+    r"(?!明日|今日|今夜|週末)([一-龯々]{2,8})の"
+    r"(?:(?:明日|今日|今夜|週末)の?)?(?:天気|天候|気温|予報|降水確率)"
+)
+_JA_WEATHER_PLACE_AFTER_DATE = re.compile(
+    r"(?:明日|今日|今夜|週末)の([一-龯々]{2,8})の?(?:天気|天候|気温|予報|降水確率)"
 )
 _LIVE_Q = re.compile(
     r"\b(latest|current(?:ly)?|today'?s?|tonight|tomorrow|yesterday|this (?:week|month|year)"
@@ -1678,7 +1682,12 @@ def _prefetch(conv: str, said: str, recent: str = "") -> str | None:
 
     ja_weather = bool(_JA_WEATHER_Q.search(ask))
     if ja_weather:
-        place_match = _JA_PLACE_SUFFIX.search(ask) or _JA_WEATHER_PLACE.search(ask)
+        place_match = (
+            _JA_PLACE_AFTER_DATE.search(ask)
+            or _JA_PLACE_SUFFIX.search(ask)
+            or _JA_WEATHER_PLACE.search(ask)
+            or _JA_WEATHER_PLACE_AFTER_DATE.search(ask)
+        )
         place = place_match.group(1).strip() if place_match else ""
         if not place:
             place = os.environ.get("ULTRON_HOME_CITY", "").strip()
