@@ -71,7 +71,7 @@ PROVIDERS = {  # name: (OpenAI-compatible base URL, key name, default model)
     "nvidia": (
         "https://integrate.api.nvidia.com/v1",
         "NVIDIA_API_KEY",
-        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "qwen/qwen4-35b-a3b",
     ),
     "custom": ("", "ULTRON_API_KEY", ""),  # any other: set ULTRON_API_BASE too
 }
