@@ -273,6 +273,8 @@ _UNIT_ALIASES = {
     "tebibyte": "tib",
     "knots": "knot",
 }
+
+
 def _unit(raw: str) -> str:
     value = str(raw or "").strip().lower()
     value = value.replace("degrees ", "").replace("degree ", "").replace(" ", "")
