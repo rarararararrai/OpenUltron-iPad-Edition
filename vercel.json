@@ -1,7 +1,7 @@
 {
   "version": 2,
   "framework": "vite",
-  "installCommand": "npm install --prefix frontend",
+  "installCommand": "npx --yes npm@11.19.0 install --prefix frontend",
   "buildCommand": "npm --prefix frontend run build:vercel",
   "outputDirectory": "frontend/dist",
   "rewrites": [
