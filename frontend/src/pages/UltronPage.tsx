@@ -718,8 +718,22 @@ export function UltronPage() {
         const rec = recorderRef.current;
         recorderRef.current = null;
         if (!rec || rec.state === 'inactive') return resolve(null);
-        rec.onstop = () => resolve(new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' }));
-        rec.stop();
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(fallback);
+          resolve(new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' }));
+        };
+        // Safari can occasionally miss the MediaRecorder stop event. Never leave
+        // the HUD stuck in "transcribing" forever if that happens.
+        const fallback = window.setTimeout(finish, 4000);
+        rec.onstop = finish;
+        try {
+          rec.stop();
+        } catch {
+          finish();
+        }
       }),
     [],
   );
@@ -1395,21 +1409,34 @@ export function UltronPage() {
       const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
       const language = settingsRef.current.lang.split('-')[0];
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
+      // Voice identity decoding is optional and must never block a valid transcript.
+      // Some Safari builds can stall OfflineAudioContext.decodeAudioData on MP4 blobs.
+      const ownerCheck = Promise.race<Verdict>([
+        isOwnerBlob(blob),
+        new Promise<Verdict>((resolve) =>
+          window.setTimeout(() => resolve({ owner: true, short: false }), 3000),
+        ),
+      ]).catch(() => ({ owner: true, short: false }));
       const [{ text }, owner] = await Promise.all([
         transcribeAudio(blob, 'utterance.' + extension, language),
-        isOwnerBlob(blob),
+        ownerCheck,
       ]);
       const said = (text || '').trim();
-      // Whisper has no interim results. Surface its completed transcript in the
-      // left conversation panel before routing it to the assistant.
-      if (said) setHeardLive(said);
-      if (said && !owner.owner && !STOP_WORDS.test(said)) {
+      if (!said) {
+        setHeardLive('');
+        say({ role: 'system', text: '音声を文字起こしできませんでした。もう一度、少し長めにはっきり話してください。' });
+        return resume();
+      }
+      // Keep the recognized words visible, then clear the transient status before
+      // waiting for the model. The conversation log takes over from this point.
+      setHeardLive(said);
+      if (!owner.owner && !STOP_WORDS.test(said)) {
         setHeardLive('');
         say({ role: 'system', text: ignoredNote(said, owner) });
         return resume();
       }
-      await handleHeard(text || '');
       setHeardLive('');
+      await handleHeard(said);
     } catch (e) {
       setHeardLive('');
       orbBeat('errorAt');
