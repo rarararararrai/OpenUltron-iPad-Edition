@@ -2060,7 +2060,7 @@ export function UltronPage() {
               <button
                 className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
                 onClick={togglePilot}
-                disabled={!pilotSupported}
+                aria-disabled={!pilotSupported}
                 aria-pressed={!!pilot}
                 title={pilotSupported ? "Pilot mode: tell Ultron what to do and it drives your mouse and keyboard. Esc twice stops it." : "Pilot requires the local Windows desktop app; it cannot control other apps from Safari or iPad."}
               >
