@@ -3,6 +3,7 @@
 These tools deliberately avoid eval/exec and keep live exchange-rate lookups
 bounded by a short timeout. They work on the hosted API as well as locally.
 """
+
 from __future__ import annotations
 
 import ast
@@ -155,53 +156,133 @@ def calculate(expression: str) -> dict:
 
 _UNIT_TABLE = {
     "length": {
-        "m": 1.0, "km": 1000.0, "cm": 0.01, "mm": 0.001,
-        "mi": 1609.344, "ft": 0.3048, "in": 0.0254, "yd": 0.9144,
+        "m": 1.0,
+        "km": 1000.0,
+        "cm": 0.01,
+        "mm": 0.001,
+        "mi": 1609.344,
+        "ft": 0.3048,
+        "in": 0.0254,
+        "yd": 0.9144,
     },
     "mass": {
-        "kg": 1.0, "g": 0.001, "mg": 0.000001,
-        "lb": 0.45359237, "oz": 0.028349523125, "t": 1000.0,
+        "kg": 1.0,
+        "g": 0.001,
+        "mg": 0.000001,
+        "lb": 0.45359237,
+        "oz": 0.028349523125,
+        "t": 1000.0,
     },
     "volume": {
-        "l": 1.0, "ml": 0.001, "m3": 1000.0,
-        "cup": 0.2365882365, "tbsp": 0.0147867648,
-        "tsp": 0.0049289216, "gal": 3.785411784,
+        "l": 1.0,
+        "ml": 0.001,
+        "m3": 1000.0,
+        "cup": 0.2365882365,
+        "tbsp": 0.0147867648,
+        "tsp": 0.0049289216,
+        "gal": 3.785411784,
     },
     "speed": {"m/s": 1.0, "km/h": 1 / 3.6, "mph": 0.44704, "knot": 0.514444},
     "time": {"s": 1.0, "min": 60.0, "h": 3600.0, "day": 86400.0},
     "data": {
-        "b": 1.0, "kb": 1000.0, "mb": 1_000_000.0, "gb": 1_000_000_000.0,
-        "tb": 1_000_000_000_000.0, "kib": 1024.0, "mib": 1_048_576.0,
-        "gib": 1_073_741_824.0, "tib": 1_099_511_627_776.0,
+        "b": 1.0,
+        "kb": 1000.0,
+        "mb": 1_000_000.0,
+        "gb": 1_000_000_000.0,
+        "tb": 1_000_000_000_000.0,
+        "kib": 1024.0,
+        "mib": 1_048_576.0,
+        "gib": 1_073_741_824.0,
+        "tib": 1_099_511_627_776.0,
     },
 }
 _UNIT_ALIASES = {
-    "meter": "m", "meters": "m", "metre": "m", "metres": "m",
-    "kilometer": "km", "kilometers": "km", "kilometre": "km", "kilometres": "km",
-    "centimeter": "cm", "centimeters": "cm", "centimetre": "cm", "centimetres": "cm",
-    "millimeter": "mm", "millimeters": "mm", "millimetre": "mm", "millimetres": "mm",
-    "mile": "mi", "miles": "mi", "foot": "ft", "feet": "ft",
-    "inch": "in", "inches": "in",
-    "yard": "yd", "yards": "yd", "kilogram": "kg", "kilograms": "kg",
-    "gram": "g", "grams": "g", "milligram": "mg", "milligrams": "mg",
-    "pound": "lb", "pounds": "lb", "ounce": "oz", "ounces": "oz", "tonne": "t",
-    "liter": "l", "litre": "l", "liters": "l", "litres": "l",
-    "milliliter": "ml", "millilitre": "ml", "milliliters": "ml", "millilitres": "ml",
-    "cups": "cup", "tablespoon": "tbsp", "tablespoons": "tbsp",
-    "teaspoon": "tsp", "teaspoons": "tsp", "gallon": "gal", "gallons": "gal",
-    "second": "s", "seconds": "s", "sec": "s", "minute": "min", "minutes": "min",
-    "hour": "h", "hours": "h", "hr": "h", "day": "day", "days": "day",
-    "byte": "b", "bytes": "b", "kilobyte": "kb", "megabyte": "mb",
-    "gigabyte": "gb", "gigabytes": "gb", "terabyte": "tb", "terabytes": "tb",
-    "kilobytes": "kb", "megabytes": "mb", "kibibyte": "kib", "mebibyte": "mib",
-    "gibibyte": "gib", "tebibyte": "tib", "knots": "knot",
+    "meter": "m",
+    "meters": "m",
+    "metre": "m",
+    "metres": "m",
+    "kilometer": "km",
+    "kilometers": "km",
+    "kilometre": "km",
+    "kilometres": "km",
+    "centimeter": "cm",
+    "centimeters": "cm",
+    "centimetre": "cm",
+    "centimetres": "cm",
+    "millimeter": "mm",
+    "millimeters": "mm",
+    "millimetre": "mm",
+    "millimetres": "mm",
+    "mile": "mi",
+    "miles": "mi",
+    "foot": "ft",
+    "feet": "ft",
+    "inch": "in",
+    "inches": "in",
+    "yard": "yd",
+    "yards": "yd",
+    "kilogram": "kg",
+    "kilograms": "kg",
+    "gram": "g",
+    "grams": "g",
+    "milligram": "mg",
+    "milligrams": "mg",
+    "pound": "lb",
+    "pounds": "lb",
+    "ounce": "oz",
+    "ounces": "oz",
+    "tonne": "t",
+    "liter": "l",
+    "litre": "l",
+    "liters": "l",
+    "litres": "l",
+    "milliliter": "ml",
+    "millilitre": "ml",
+    "milliliters": "ml",
+    "millilitres": "ml",
+    "cups": "cup",
+    "tablespoon": "tbsp",
+    "tablespoons": "tbsp",
+    "teaspoon": "tsp",
+    "teaspoons": "tsp",
+    "gallon": "gal",
+    "gallons": "gal",
+    "second": "s",
+    "seconds": "s",
+    "sec": "s",
+    "minute": "min",
+    "minutes": "min",
+    "hour": "h",
+    "hours": "h",
+    "hr": "h",
+    "day": "day",
+    "days": "day",
+    "byte": "b",
+    "bytes": "b",
+    "kilobyte": "kb",
+    "megabyte": "mb",
+    "gigabyte": "gb",
+    "gigabytes": "gb",
+    "terabyte": "tb",
+    "terabytes": "tb",
+    "kilobytes": "kb",
+    "megabytes": "mb",
+    "kibibyte": "kib",
+    "mebibyte": "mib",
+    "gibibyte": "gib",
+    "tebibyte": "tib",
+    "knots": "knot",
 }
 def _unit(raw: str) -> str:
     value = str(raw or "").strip().lower()
     value = value.replace("degrees ", "").replace("degree ", "").replace(" ", "")
     aliases = {
-        "celsius": "c", "fahrenheit": "f", "kelvin": "k",
-        "°c": "c", "°f": "f", "°k": "k",
+        "celsius": "c",
+        "fahrenheit": "f",
+        "kelvin": "k",
+        "°c": "c",
+        "°f": "f",
+        "°k": "k",
     }
     value = aliases.get(value, value)
     return _UNIT_ALIASES.get(value, value)
@@ -226,15 +307,20 @@ def convert_units(value: float, from_unit: str, to_unit: str) -> dict:
         else:
             result = celsius + 273.15
         return {
-            "value": amount, "from": source, "to": target,
+            "value": amount,
+            "from": source,
+            "to": target,
             "result": _finite(result),
         }
     for dimension, units in _UNIT_TABLE.items():
         if source in units and target in units:
             result = amount * units[source] / units[target]
             return {
-                "value": amount, "from": source, "to": target,
-                "dimension": dimension, "result": _finite(result),
+                "value": amount,
+                "from": source,
+                "to": target,
+                "dimension": dimension,
+                "result": _finite(result),
             }
     raise ValueError(f"Unsupported or incompatible units: {from_unit} → {to_unit}.")
 
@@ -249,8 +335,11 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> dic
         raise ValueError("Use three-letter currency codes such as JPY, USD or EUR.")
     if source == target:
         return {
-            "amount": amount, "from": source, "to": target,
-            "rate": 1.0, "converted": amount,
+            "amount": amount,
+            "from": source,
+            "to": target,
+            "rate": 1.0,
+            "converted": amount,
             "note": "Same currency; no conversion needed.",
         }
     response = httpx.get(
@@ -275,9 +364,13 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> dic
 def get_local_time(timezone: str = "Asia/Tokyo") -> dict:
     raw = str(timezone or "Asia/Tokyo").strip()
     aliases = {
-        "jst": "Asia/Tokyo", "tokyo": "Asia/Tokyo", "japan": "Asia/Tokyo",
-        "utc": "Etc/UTC", "gmt": "Etc/GMT",
-        "pst": "America/Los_Angeles", "est": "America/New_York",
+        "jst": "Asia/Tokyo",
+        "tokyo": "Asia/Tokyo",
+        "japan": "Asia/Tokyo",
+        "utc": "Etc/UTC",
+        "gmt": "Etc/GMT",
+        "pst": "America/Los_Angeles",
+        "est": "America/New_York",
         "cet": "Europe/Paris",
     }
     zone_name = aliases.get(raw.lower(), raw)
@@ -307,11 +400,14 @@ def run(name: str, args: dict, said: str = ""):
             args.get("to_unit", ""),
         )
     if name == "convert_currency":
-        return {"untrusted": "live exchange-rate provider", "data": convert_currency(
-            args.get("amount", 0),
-            args.get("from_currency", ""),
-            args.get("to_currency", ""),
-        )}
+        return {
+            "untrusted": "live exchange-rate provider",
+            "data": convert_currency(
+                args.get("amount", 0),
+                args.get("from_currency", ""),
+                args.get("to_currency", ""),
+            ),
+        }
     if name == "get_local_time":
         return get_local_time(args.get("timezone", "Asia/Tokyo"))
     return f"Unknown utility tool: {name}"
