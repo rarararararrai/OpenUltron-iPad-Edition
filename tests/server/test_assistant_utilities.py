@@ -37,7 +37,9 @@ def test_calculate_rejects_unsafe_or_invalid_expressions(expression: str) -> Non
 def test_convert_units_length_mass_and_temperature() -> None:
     assert utilities.convert_units(10, "km", "m")["result"] == 10000
     assert utilities.convert_units(2, "lb", "kg")["result"] == pytest.approx(0.90718474)
-    assert utilities.convert_units(0, "Celsius", "Fahrenheit")["result"] == pytest.approx(32)
+    assert utilities.convert_units(0, "Celsius", "Fahrenheit")[
+        "result"
+    ] == pytest.approx(32)
 
 
 def test_convert_units_rejects_incompatible_units() -> None:
@@ -58,7 +60,9 @@ def test_get_local_time_rejects_unknown_timezone() -> None:
         utilities.get_local_time("Not/A_Real_Zone")
 
 
-def test_convert_currency_uses_live_reference_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_convert_currency_uses_live_reference_rate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class FakeResponse:
         def raise_for_status(self) -> None:
             return None

@@ -15,7 +15,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 
-def _fn(name: str, description: str, properties: dict, required: list[str] | None = None) -> dict:
+def _fn(
+    name: str,
+    description: str,
+    properties: dict,
+    required: list[str] | None = None,
+) -> dict:
     schema = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
@@ -35,25 +40,25 @@ _N = {"type": "number"}
 TOOLS = [
     _fn(
         "calculate",
-        "Evaluate a mathematical expression safely. Supports arithmetic, powers, parentheses, pi, e and common math functions.",
+        "Evaluate mathematical expressions safely, including arithmetic, powers, pi, e and common math functions.",
         {"expression": _S},
         ["expression"],
     ),
     _fn(
         "convert_units",
-        "Convert a value between supported length, mass, volume, speed, time, data and temperature units.",
+        "Convert length, mass, volume, speed, time, data and temperature units.",
         {"value": _N, "from_unit": _S, "to_unit": _S},
         ["value", "from_unit", "to_unit"],
     ),
     _fn(
         "convert_currency",
-        "Convert money using the latest available reference exchange rate. Returns the rate date and converted amount.",
+        "Convert money using the latest reference exchange rate and return its date.",
         {"amount": _N, "from_currency": _S, "to_currency": _S},
         ["amount", "from_currency", "to_currency"],
     ),
     _fn(
         "get_local_time",
-        "Get the exact current date, time, weekday and UTC offset for an IANA timezone. Defaults to Asia/Tokyo.",
+        "Get the current date, time, weekday and UTC offset for an IANA timezone; defaults to Asia/Tokyo.",
         {"timezone": _S},
     ),
 ]
@@ -61,7 +66,10 @@ NAMES = {tool["function"]["name"] for tool in TOOLS}
 
 
 def _finite(value: float) -> float:
-    result = float(value)
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("The result is not a supported real number.") from exc
     if not math.isfinite(result) or abs(result) > 1e100:
         raise ValueError("The result is outside the supported numeric range.")
     return result
@@ -134,8 +142,11 @@ def calculate(expression: str) -> dict:
             and not node.keywords
             and len(node.args) <= 3
         ):
-            return _finite(_FUNCTIONS[node.func.id](*(visit(arg, depth + 1) for arg in node.args)))
-        raise ValueError("Only basic arithmetic and approved math functions are allowed.")
+            values = (visit(arg, depth + 1) for arg in node.args)
+            return _finite(_FUNCTIONS[node.func.id](*values))
+        raise ValueError(
+            "Only basic arithmetic and approved math functions are allowed."
+        )
 
     result = visit(tree)
     return {"expression": expression, "result": result}
@@ -168,7 +179,8 @@ _UNIT_ALIASES = {
     "kilometer": "km", "kilometers": "km", "kilometre": "km", "kilometres": "km",
     "centimeter": "cm", "centimeters": "cm", "centimetre": "cm", "centimetres": "cm",
     "millimeter": "mm", "millimeters": "mm", "millimetre": "mm", "millimetres": "mm",
-    "mile": "mi", "miles": "mi", "foot": "ft", "feet": "ft", "inch": "in", "inches": "in",
+    "mile": "mi", "miles": "mi", "foot": "ft", "feet": "ft",
+    "inch": "in", "inches": "in",
     "yard": "yd", "yards": "yd", "kilogram": "kg", "kilograms": "kg",
     "gram": "g", "grams": "g", "milligram": "mg", "milligrams": "mg",
     "pound": "lb", "pounds": "lb", "ounce": "oz", "ounces": "oz", "tonne": "t",
@@ -179,16 +191,18 @@ _UNIT_ALIASES = {
     "second": "s", "seconds": "s", "sec": "s", "minute": "min", "minutes": "min",
     "hour": "h", "hours": "h", "hr": "h", "day": "day", "days": "day",
     "byte": "b", "bytes": "b", "kilobyte": "kb", "megabyte": "mb",
-    "gigabyte": "gb", "terabyte": "tb", "kibibyte": "kib", "mebibyte": "mib",
+    "gigabyte": "gb", "gigabytes": "gb", "terabyte": "tb", "terabytes": "tb",
+    "kilobytes": "kb", "megabytes": "mb", "kibibyte": "kib", "mebibyte": "mib",
     "gibibyte": "gib", "tebibyte": "tib", "knots": "knot",
 }
-_TEMPERATURE = {"c", "f", "k", "°c", "°f", "°k", "celsius", "fahrenheit", "kelvin"}
-
-
 def _unit(raw: str) -> str:
-    value = str(raw or "").strip().lower().replace("degrees ", "").replace("degree ", "")
-    value = value.replace(" ", "")
-    value = {"celsius": "c", "fahrenheit": "f", "kelvin": "k", "°c": "c", "°f": "f", "°k": "k"}.get(value, value)
+    value = str(raw or "").strip().lower()
+    value = value.replace("degrees ", "").replace("degree ", "").replace(" ", "")
+    aliases = {
+        "celsius": "c", "fahrenheit": "f", "kelvin": "k",
+        "°c": "c", "°f": "f", "°k": "k",
+    }
+    value = aliases.get(value, value)
     return _UNIT_ALIASES.get(value, value)
 
 
@@ -198,13 +212,29 @@ def convert_units(value: float, from_unit: str, to_unit: str) -> dict:
     if source == target:
         return {"value": amount, "from": source, "to": target, "result": amount}
     if source in {"c", "f", "k"} and target in {"c", "f", "k"}:
-        celsius = amount if source == "c" else (amount - 32) * 5 / 9 if source == "f" else amount - 273.15
-        result = celsius if target == "c" else celsius * 9 / 5 + 32 if target == "f" else celsius + 273.15
-        return {"value": amount, "from": source, "to": target, "result": _finite(result)}
+        if source == "c":
+            celsius = amount
+        elif source == "f":
+            celsius = (amount - 32) * 5 / 9
+        else:
+            celsius = amount - 273.15
+        if target == "c":
+            result = celsius
+        elif target == "f":
+            result = celsius * 9 / 5 + 32
+        else:
+            result = celsius + 273.15
+        return {
+            "value": amount, "from": source, "to": target,
+            "result": _finite(result),
+        }
     for dimension, units in _UNIT_TABLE.items():
         if source in units and target in units:
             result = amount * units[source] / units[target]
-            return {"value": amount, "from": source, "to": target, "dimension": dimension, "result": _finite(result)}
+            return {
+                "value": amount, "from": source, "to": target,
+                "dimension": dimension, "result": _finite(result),
+            }
     raise ValueError(f"Unsupported or incompatible units: {from_unit} → {to_unit}.")
 
 
@@ -217,7 +247,11 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> dic
     if not re.fullmatch(r"[A-Z]{3}", source) or not re.fullmatch(r"[A-Z]{3}", target):
         raise ValueError("Use three-letter currency codes such as JPY, USD or EUR.")
     if source == target:
-        return {"amount": amount, "from": source, "to": target, "rate": 1.0, "converted": amount, "note": "Same currency; no conversion needed."}
+        return {
+            "amount": amount, "from": source, "to": target,
+            "rate": 1.0, "converted": amount,
+            "note": "Same currency; no conversion needed.",
+        }
     response = httpx.get(
         "https://api.frankfurter.app/latest",
         params={"from": source, "to": target},
@@ -249,7 +283,9 @@ def get_local_time(timezone: str = "Asia/Tokyo") -> dict:
     try:
         now = datetime.now(ZoneInfo(zone_name))
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError(f"Unknown timezone: {raw}. Use an IANA name such as Asia/Tokyo.") from exc
+        raise ValueError(
+            f"Unknown timezone: {raw}. Use an IANA name such as Asia/Tokyo."
+        ) from exc
     return {
         "timezone": zone_name,
         "date": now.strftime("%Y-%m-%d"),
@@ -264,10 +300,16 @@ def run(name: str, args: dict, said: str = ""):
     if name == "calculate":
         return calculate(args.get("expression", ""))
     if name == "convert_units":
-        return convert_units(args.get("value", 0), args.get("from_unit", ""), args.get("to_unit", ""))
+        return convert_units(
+            args.get("value", 0),
+            args.get("from_unit", ""),
+            args.get("to_unit", ""),
+        )
     if name == "convert_currency":
         return {"untrusted": "live exchange-rate provider", "data": convert_currency(
-            args.get("amount", 0), args.get("from_currency", ""), args.get("to_currency", "")
+            args.get("amount", 0),
+            args.get("from_currency", ""),
+            args.get("to_currency", ""),
         )}
     if name == "get_local_time":
         return get_local_time(args.get("timezone", "Asia/Tokyo"))
