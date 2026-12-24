@@ -309,7 +309,14 @@ def serve(
                 device="cpu",
                 compute_type="int8",
             )
-            print("ULTRON_STARTUP: Whisper STT configured (lazy)", file=sys.stderr, flush=True)
+            print("ULTRON_STARTUP: Whisper STT configured; warming model", file=sys.stderr, flush=True)
+            # Load the tiny model before the service is marked healthy. If the
+            # first Safari upload triggered model download/initialization, the
+            # Vercel proxy could time out while the UI remained in transcription.
+            if speech_backend.health():
+                print("ULTRON_STARTUP: Whisper STT model ready", file=sys.stderr, flush=True)
+            else:
+                logger.warning("Whisper STT model failed to initialize: %s", speech_backend.last_error())
         except Exception as exc:
             logger.warning("Whisper STT unavailable: %s", exc)
 
