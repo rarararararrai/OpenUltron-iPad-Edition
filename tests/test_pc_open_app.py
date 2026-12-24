@@ -122,3 +122,22 @@ def test_mac_programs_ask_before_running(monkeypatch, tmp_path):
         assistant_tools.run("open_file", {"number": 1}, "open file 1")
         == "Opened notes.txt."
     )
+
+
+def test_headless_hosted_server_does_not_try_xdg_open(monkeypatch):
+    monkeypatch.setattr(pc_control, "_has_local_desktop", lambda: False)
+
+    def unexpected_open(_target):
+        pytest.fail("A headless hosted server must not try to launch a local app.")
+
+    monkeypatch.setattr(pc_control, "open_path", unexpected_open)
+
+    app_result = pc_control.run("open_app", {"name": "Chrome"}, "open chrome")
+    website_result = pc_control.run(
+        "open_website", {"url_or_search": "example.com"}, "open example.com"
+    )
+    approved_result = pc_control.execute("open_url", {"url": "https://example.com"})
+
+    for result in (app_result, website_result, approved_result):
+        assert "hosted ULTRON server" in result
+        assert "iPad/PC" in result

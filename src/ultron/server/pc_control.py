@@ -27,6 +27,26 @@ from ultron.core.utils import open_path
 
 _MAC = sys.platform == "darwin"
 
+
+def _has_local_desktop() -> bool:
+    """Whether this process can interact with a real desktop session.
+
+    Hosted Linux services (including the iPad web deployment) have no GUI
+    session. Installing xdg-open would not make that remote process able to
+    launch apps on the user's device.
+    """
+    return _MAC or sys.platform == "win32" or bool(
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+
+
+_REMOTE_DESKTOP_MESSAGE = (
+    "I can't launch Chrome or other device apps from this hosted ULTRON server. "
+    "The server runs separately from your iPad/PC, so xdg-open would only try "
+    "to open an app on the server. Open Chrome on your device; I can still help "
+    "search the web and work with information you provide."
+)
+
 # site -> when open_website last opened it. ponytail: time only; a tab closed
 # within 3 minutes is "still open" until then.
 _OPENED: dict[str, float] = {}
@@ -312,6 +332,8 @@ def _startup_entries() -> list[dict[str, Any]]:
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
+        if not _has_local_desktop():
+            return _REMOTE_DESKTOP_MESSAGE
         target = str(args.get("name", "")).strip()
         # "the Edge browser", "Calculator app" -> "edge", "calculator"
         key = re.sub(
@@ -346,6 +368,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         return f"I couldn't find an app called {target} on this PC."
 
     if name == "open_website":
+        if not _has_local_desktop():
+            return _REMOTE_DESKTOP_MESSAGE
         raw = str(args.get("url_or_search", "")).strip()[:300]
         if not raw:
             return "Nothing to open."
@@ -457,6 +481,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 def execute(action: str, args: dict[str, Any]) -> str:
     """Run a user-approved action prepared by run()."""
     if action == "open_url":
+        if not _has_local_desktop():
+            return _REMOTE_DESKTOP_MESSAGE
         webbrowser.open(args["url"])
         return f"Opened {urlparse(args['url']).hostname}."
 
