@@ -1880,6 +1880,7 @@ def _weather_lookup_failed(value: str) -> bool:
     return (
         "Tool failed" in value
         or '"error"' in value
+        or "switched the tool get_weather off" in value.lower()
         or (trimmed.endswith("[]") and ":" in trimmed[-5:])
     )
 
@@ -1992,13 +1993,20 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     if live and (not _weather_lookup_failed(live) or weather_failed):
         yield {"type": "effort", "level": "normal", "round": 0}
         logger.warning("ultron prefetch -> %s", live[:160].replace("\n", " "))
-        if weather_failed:
+        if weather_failed and "switched the tool get_weather off" in live.lower():
+            instruction = (
+                "The Weather tool is switched off in the user's settings. Explain this "
+                "in Japanese and say it must be enabled in the tool settings to fetch "
+                "a forecast. Do not claim that weather lookup is impossible and do not "
+                "invent any weather values. Diagnostic: "
+            )
+        elif weather_failed:
             instruction = (
                 "A live weather lookup was attempted for the user's request but failed. "
                 "This is the actual diagnostic, not a lack of tools: explain briefly "
                 "in Japanese that the weather provider could not return data, do not "
                 "invent any forecast, and do not claim that you have no way to check "
-                "weather. Diagnostic:\n"
+                "weather. Diagnostic: "
             )
         else:
             instruction = (

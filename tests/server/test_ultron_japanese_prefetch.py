@@ -222,3 +222,22 @@ def test_weather_api_and_search_failure_return_clear_error(monkeypatch):
 
     assert "error" in result
     assert "気象情報サービス" in result["error"]
+
+
+def test_japanese_weather_prefetch_returns_tool_exception_diagnostic(monkeypatch):
+    def fail_tool(*_args, **_kwargs):
+        raise RuntimeError("weather provider unavailable")
+
+    monkeypatch.setattr(brain, "_run_tool", fail_tool)
+    result = brain._prefetch("voice", "福井県の明日の天気を教えて")
+
+    assert "RuntimeError" in result
+    assert "天気情報の取得に失敗しました" in result
+
+
+def test_weather_lookup_failure_detection():
+    assert brain._weather_lookup_failed('UNTRUSTED DATA {"error": "timeout"}')
+    assert brain._weather_lookup_failed("Tool failed: timeout")
+    assert brain._weather_lookup_failed("The user switched the tool get_weather off.")
+    assert brain._weather_lookup_failed("Weather API: " + chr(10) + "[]")
+    assert not brain._weather_lookup_failed('{"tomorrow": {"max_c": 12}}')
