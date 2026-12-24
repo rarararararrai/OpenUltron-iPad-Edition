@@ -926,7 +926,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
             json=body,
             headers=headers,
             # a stalled or down model server hands over sooner
-            timeout=httpx.Timeout(60, connect=2.0, read=20),
+            timeout=httpx.Timeout(60, connect=5.0, read=48),
         ) as r:
             r.raise_for_status()
             if not headers and url == f"{OMNIROUTE}/v1/chat/completions":
@@ -978,6 +978,11 @@ def _chat_stream(  # -> Generator[str, None, dict]
             and isinstance(exc, httpx.ConnectError)
         ):
             _OMNIROUTE_DOWN_UNTIL = time.monotonic() + 30.0
+        if os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").strip().lower() in ("1", "true", "yes"):
+            # Hosted minimal deployments have no Ollama process. Do not waste
+            # another connection timeout trying localhost after the cloud fails.
+            logger.error("Cloud brain stream failed in hosted mode: %s", exc)
+            raise RuntimeError(f"Cloud AI provider failed: {type(exc).__name__}") from exc
         logger.warning(
             "Cloud brain stream failed (%s); using local %s without tools",
             exc,
