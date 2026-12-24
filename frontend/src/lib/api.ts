@@ -385,6 +385,11 @@ export interface SpeechHealth {
 }
 
 export async function transcribeAudio(audioBlob: Blob, filename = 'recording.webm', language?: string): Promise<TranscriptionResult> {
+  // Whisper may need extra time on a cold start, but a stalled upload or worker
+  // must never leave the voice HUD in "文字起こし中…" indefinitely.
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 90000);
+  try {
   if (isTauri()) {
     try {
       const buffer = await audioBlob.arrayBuffer();
@@ -403,6 +408,7 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
   const res = await apiFetch(`/v1/speech/transcribe`, {
     method: 'POST',
     body: formData,
+    signal: controller.signal,
   });
   if (!res.ok) {
     let detail = "";
@@ -414,7 +420,13 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
     }
     throw new Error(detail || `Transcription failed: ${res.status}`);
   }
-  return res.json();
+  return await res.json();
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error('音声認識サーバーが90秒以内に応答しませんでした。サーバーの起動状態を確認してください。');
+    throw err instanceof Error ? err : new Error(String(err));
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 export interface TtsHealth {
