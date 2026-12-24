@@ -371,40 +371,120 @@ _WMO = {
 }
 
 
+_JP_PREFECTURE_CAPITALS = {
+    "北海道": "札幌市", "青森県": "青森市", "岩手県": "盛岡市",
+    "宮城県": "仙台市", "秋田県": "秋田市", "山形県": "山形市",
+    "福島県": "福島市", "茨城県": "水戸市", "栃木県": "宇都宮市",
+    "群馬県": "前橋市", "埼玉県": "さいたま市", "千葉県": "千葉市",
+    "東京都": "新宿区", "神奈川県": "横浜市", "新潟県": "新潟市",
+    "富山県": "富山市", "石川県": "金沢市", "福井県": "福井市",
+    "山梨県": "甲府市", "長野県": "長野市", "岐阜県": "岐阜市",
+    "静岡県": "静岡市", "愛知県": "名古屋市", "三重県": "津市",
+    "滋賀県": "大津市", "京都府": "京都市", "大阪府": "大阪市",
+    "兵庫県": "神戸市", "奈良県": "奈良市", "和歌山県": "和歌山市",
+    "鳥取県": "鳥取市", "島根県": "松江市", "岡山県": "岡山市",
+    "広島県": "広島市", "山口県": "山口市", "徳島県": "徳島市",
+    "香川県": "高松市", "愛媛県": "松山市", "高知県": "高知市",
+    "福岡県": "福岡市", "佐賀県": "佐賀市", "長崎県": "長崎市",
+    "熊本県": "熊本市", "大分県": "大分市", "宮崎県": "宮崎市",
+    "鹿児島県": "鹿児島市", "沖縄県": "那覇市",
+}
+
+
+def _weather_fallback(location: str, reason: str) -> dict[str, Any]:
+    """Use live Japanese search results when the primary forecast API is unavailable."""
+    try:
+        sources = web_search(f"{location} 明日 天気予報 気象庁")
+    except Exception:
+        logger.warning("weather search fallback failed", exc_info=True)
+        sources = []
+    if sources:
+        return {
+            "place": location,
+            "fallback_sources": sources,
+            "notice": (
+                "The forecast API was unavailable. Use only these live search snippets, "
+                "identify their sources, and do not invent temperatures or rain chances."
+            ),
+        }
+    return {
+        "error": (
+            "気象情報サービスに接続できず、代替検索でも情報を取得できませんでした。"
+            f"原因: {reason}"
+        )
+    }
+
+
 def get_weather(location: str) -> dict[str, Any]:
+    """Fetch live conditions and a seven-day forecast, including prefecture-name queries."""
     location = str(location or "").strip()[:100]
     if not location:
-        return {"error": "No location given"}
-    geo_response = httpx.get(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": location, "count": 1, "language": "ja"},
-        timeout=8,
+        return {"error": "天気を調べる地域が指定されていません。"}
+
+    # Open-Meteo's geocoder is city-oriented. Resolve prefectures through their capitals.
+    candidates = (
+        [_JP_PREFECTURE_CAPITALS[location], location]
+        if location in _JP_PREFECTURE_CAPITALS
+        else [location]
     )
-    geo_response.raise_for_status()
-    geo = geo_response.json()
-    if not geo.get("results"):
-        return {"error": f"Place not found: {location}"}
-    place = geo["results"][0]
-    wx_response = httpx.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": place["latitude"],
-            "longitude": place["longitude"],
-            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
-            "daily": "time,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
-            "timezone": "auto",
-            "forecast_days": 7,
-        },
-        timeout=8,
-    )
-    wx_response.raise_for_status()
-    wx = wx_response.json()
+    place = None
+    last_error = "指定された地域が見つかりませんでした。"
+    for candidate in candidates:
+        try:
+            geo_response = httpx.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={
+                    "name": candidate,
+                    "count": 5,
+                    "language": "ja",
+                    "countryCode": "JP" if candidate.endswith(("市", "区", "町", "村")) else None,
+                },
+                timeout=8,
+            )
+            geo_response.raise_for_status()
+            geo = geo_response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            last_error = f"地域検索に失敗しました（{type(exc).__name__}）。"
+            continue
+        results = geo.get("results") if isinstance(geo, dict) else None
+        if results:
+            place = next(
+                (item for item in results if item.get("country_code") == "JP"),
+                results[0],
+            )
+            break
+
+    if place is None:
+        return _weather_fallback(location, last_error)
+
+    try:
+        wx_response = httpx.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": place["latitude"],
+                "longitude": place["longitude"],
+                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
+                "daily": "time,temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+                "timezone": "auto",
+                "forecast_days": 7,
+            },
+            timeout=10,
+        )
+        wx_response.raise_for_status()
+        wx = wx_response.json()
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        return _weather_fallback(location, f"予報データの取得に失敗しました（{type(exc).__name__}）。")
+
     cur, day = wx.get("current", {}), wx.get("daily", {})
+    if not isinstance(cur, dict) or not isinstance(day, dict):
+        return _weather_fallback(location, "予報データの形式が正しくありません。")
     times = day.get("time") or []
     highs = day.get("temperature_2m_max") or []
     lows = day.get("temperature_2m_min") or []
     rain = day.get("precipitation_probability_max") or []
     codes = day.get("weather_code") or []
+    if len(times) < 2:
+        return _weather_fallback(location, "明日の予報データがありません。")
     next_7_days = [
         {
             "date": times[i],
@@ -419,6 +499,7 @@ def get_weather(location: str) -> dict[str, Any]:
         "place": f"{place.get('name')}, {place.get('admin1', '')}, {place.get('country', '')}".replace(
             ", ,", ","
         ),
+        "source": "Open-Meteo",
         "now": {
             "temp_c": cur.get("temperature_2m"),
             "feels_like_c": cur.get("apparent_temperature"),
@@ -427,22 +508,21 @@ def get_weather(location: str) -> dict[str, Any]:
             "sky": _WMO.get(cur.get("weather_code"), "unknown"),
         },
         "today": {
-            "date": (day.get("time") or [None])[0],
-            "max_c": (day.get("temperature_2m_max") or [None])[0],
-            "min_c": (day.get("temperature_2m_min") or [None])[0],
-            "rain_chance_pct": (day.get("precipitation_probability_max") or [None])[0],
-            "sky": _WMO.get((day.get("weather_code") or [None])[0], "unknown"),
+            "date": times[0],
+            "max_c": highs[0] if highs else None,
+            "min_c": lows[0] if lows else None,
+            "rain_chance_pct": rain[0] if rain else None,
+            "sky": _WMO.get(codes[0], "unknown") if codes else "unknown",
         },
         "tomorrow": {
-            "date": (day.get("time") or [None, None])[1],
-            "max_c": (day.get("temperature_2m_max") or [None, None])[1],
-            "min_c": (day.get("temperature_2m_min") or [None, None])[1],
-            "rain_chance_pct": (day.get("precipitation_probability_max") or [None, None])[1],
-            "sky": _WMO.get((day.get("weather_code") or [None, None])[1], "unknown"),
+            "date": times[1],
+            "max_c": highs[1] if len(highs) > 1 else None,
+            "min_c": lows[1] if len(lows) > 1 else None,
+            "rain_chance_pct": rain[1] if len(rain) > 1 else None,
+            "sky": _WMO.get(codes[1], "unknown") if len(codes) > 1 else "unknown",
         },
         "next_7_days": next_7_days,
     }
-
 
 # Free search engines fail independently (rate limits, empty pages). Query them
 # concurrently, merge their results, and deduplicate URLs instead of trusting the
@@ -1705,7 +1785,14 @@ def _prefetch(conv: str, said: str, recent: str = "") -> str | None:
         if not place:
             place = os.environ.get("ULTRON_HOME_CITY", "").strip()
         if place:
-            return _run_tool(conv, "get_weather", {"location": place}, said)
+            try:
+                return _run_tool(conv, "get_weather", {"location": place}, said)
+            except Exception as exc:
+                logger.warning("ultron weather prefetch failed", exc_info=True)
+                return json.dumps(
+                    {"error": f"天気情報の取得に失敗しました（{type(exc).__name__}）。"},
+                    ensure_ascii=False,
+                )
 
     ja_weather = bool(_JA_WEATHER_Q.search(ask))
     if ja_weather:
@@ -1719,7 +1806,14 @@ def _prefetch(conv: str, said: str, recent: str = "") -> str | None:
         if not place:
             place = os.environ.get("ULTRON_HOME_CITY", "").strip()
         if place:
-            return _run_tool(conv, "get_weather", {"location": place}, said)
+            try:
+                return _run_tool(conv, "get_weather", {"location": place}, said)
+            except Exception as exc:
+                logger.warning("ultron weather prefetch failed", exc_info=True)
+                return json.dumps(
+                    {"error": f"天気情報の取得に失敗しました（{type(exc).__name__}）。"},
+                    ensure_ascii=False,
+                )
         # Do not send a weather question to general web search; let the model
         # ask for a city instead of returning unrelated or stale results.
         return None
@@ -1836,17 +1930,32 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     except Exception:  # live data is a bonus; never block the answer
         logger.exception("ultron prefetch failed")
         live = None
-    if live and not re.search(r'Tool failed|"error"|:\n\[\]$', live):
+    weather_request = bool(
+        _JA_WEATHER_Q.search(last) or _WEATHER_Q.search(_ASK.sub("", last))
+    )
+    weather_failed = bool(
+        weather_request
+        and live
+        and re.search(r'Tool failed|"error"|:\n\[\]$', live)
+    )
+    if live and (
+        not re.search(r'Tool failed|"error"|:\n\[\]$', live) or weather_failed
+    ):
         yield {"type": "effort", "level": "normal", "round": 0}
         logger.warning("ultron prefetch -> %s", live[:160].replace("\n", " "))
-        convo.append(
-            {
-                "role": "system",
-                "content": "Live data fetched just now for the user's last message. Answer from it, "
+        if weather_failed:
+            instruction = (
+                "A live weather lookup was attempted for the user's request but failed. "
+                "This is the actual diagnostic, not a lack of tools: explain briefly in Japanese "
+                "that the weather provider could not return data, do not invent any forecast, "
+                "and do not claim that you have no way to check weather. Diagnostic:\n"
+            )
+        else:
+            instruction = (
+                "Live data fetched just now for the user's last message. Answer from it, "
                 "with the actual figures; never guess or say you lack live data:\n"
-                + live,
-            }
-        )
+            )
+        convo.append({"role": "system", "content": instruction + live})
     # Small models drift back to old requests in the history (re-click Reels, finish
     # an earlier GitHub task) or claim an action without a tool. Restate the one to
     # do now, last, where they pay most attention.
