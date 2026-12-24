@@ -136,3 +136,92 @@ def test_weather_returns_seven_day_forecast(monkeypatch):
     assert result["tomorrow"]["rain_chance_pct"] == 30
     assert len(result["next_7_days"]) == 7
     assert calls[0][2] <= 8 and calls[1][2] <= 8
+
+
+
+def test_weather_prefecture_uses_prefectural_capital(monkeypatch):
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    geocoded_names = []
+
+    def fake_get(url, *, params, timeout):
+        if "geocoding" in url:
+            geocoded_names.append(params["name"])
+            return FakeResponse(
+                {
+                    "results": [
+                        {
+                            "name": "福井市",
+                            "admin1": "福井県",
+                            "country": "日本",
+                            "country_code": "JP",
+                            "latitude": 36.06,
+                            "longitude": 136.22,
+                        }
+                    ]
+                }
+            )
+        return FakeResponse(
+            {
+                "current": {"temperature_2m": 8, "weather_code": 3},
+                "daily": {
+                    "time": ["2026-12-24", "2026-12-25"],
+                    "temperature_2m_max": [10, 11],
+                    "temperature_2m_min": [2, 3],
+                    "precipitation_probability_max": [20, 30],
+                    "weather_code": [3, 61],
+                },
+            }
+        )
+
+    monkeypatch.setattr(brain.httpx, "get", fake_get)
+    result = brain.get_weather("福井県")
+
+    assert geocoded_names == ["福井市"]
+    assert result["place"].startswith("福井市")
+    assert result["tomorrow"]["date"] == "2026-12-25"
+    assert result["tomorrow"]["rain_chance_pct"] == 30
+
+
+def test_weather_api_failure_falls_back_to_live_search(monkeypatch):
+    def fail_get(*_args, **_kwargs):
+        raise brain.httpx.ConnectError("offline")
+
+    monkeypatch.setattr(brain.httpx, "get", fail_get)
+    monkeypatch.setattr(
+        brain,
+        "web_search",
+        lambda query: [
+            {
+                "title": "福井県の天気予報",
+                "link": "https://weather.example.jp/fukui",
+                "snippet": "明日の天気予報",
+            }
+        ],
+    )
+
+    result = brain.get_weather("福井県")
+
+    assert result["fallback_sources"][0]["title"] == "福井県の天気予報"
+    assert "temperature" in result["notice"]
+
+
+def test_weather_api_and_search_failure_return_clear_error(monkeypatch):
+    def fail_get(*_args, **_kwargs):
+        raise brain.httpx.ConnectError("offline")
+
+    monkeypatch.setattr(brain.httpx, "get", fail_get)
+    monkeypatch.setattr(brain, "web_search", lambda _query: [])
+
+    result = brain.get_weather("福井県")
+
+    assert "error" in result
+    assert "気象情報サービス" in result["error"]
