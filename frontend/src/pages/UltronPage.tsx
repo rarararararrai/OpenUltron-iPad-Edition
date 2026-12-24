@@ -1508,7 +1508,7 @@ export function UltronPage() {
       const mute = ctx.createGain();
       mute.gain.value = 0;
       const ring: Ring = {
-        buf: new Float32Array(ctx.sampleRate * 20),
+        buf: new Float32Array(ctx.sampleRate * 25),
         pos: 0,
         rate: ctx.sampleRate,
         stop: () => (src.disconnect(), tap.disconnect()),
