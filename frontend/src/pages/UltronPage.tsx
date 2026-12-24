@@ -337,6 +337,25 @@ async function completeOnce(url: string, body: object, signal: AbortSignal, head
   }
 }
 
+/** Translate transcript-only text into Japanese. Speech keeps the original wording. */
+async function translateForTranscript(text: string): Promise<string> {
+  if (!text || /[ぁ-んァ-ヶ一-龯]/.test(text)) return text;
+  try {
+    return await completeOnce('/v1/chat/completions', {
+      model: 'qwen/qwen4-35b-a3b',
+      messages: [
+        { role: 'system', content: 'Translate the supplied text into natural, concise Japanese. Preserve names, dates, numbers and factual meaning. Return only the translation; do not add explanations.' },
+        { role: 'user', content: text },
+      ],
+      temperature: 0.1,
+      max_tokens: 700,
+    }, new AbortController().signal, authHeaders());
+  } catch (error) {
+    console.warn('[ultron] transcript translation failed:', error);
+    return text;
+  }
+}
+
 /** Ultron's voice from the local server (deep neural voice + metallic effect). */
 async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
   const r = await fetch(hub() + '/v1/ultron/speak', {
@@ -1351,7 +1370,10 @@ export function UltronPage() {
       const runId = ++runIdRef.current;
       const s = settingsRef.current;
       const shown = cleanForSpeech(text, s.creator);
-      say({ role: 'ultron', text: shown });
+      // Translate the transcript panel independently; keep the original for speech.
+      const transcriptText = await translateForTranscript(shown);
+      if (runId !== runIdRef.current) return;
+      say({ role: 'ultron', text: transcriptText });
       spokenRef.current = shown;
       go('speaking');
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
@@ -2001,7 +2023,7 @@ export function UltronPage() {
       <main className="jv-stage">
         <aside className={`jv-panel jv-log ${folded.log ? 'jv-folded' : ''}`} aria-label="Transcript">
           <button className="jv-fold" onClick={() => fold('log')} aria-expanded={!folded.log}>
-            <h2>Transcript</h2>
+            <h2>会話・日本語訳</h2>
             {folded.log && <span className="jv-sum">{[...log].reverse().find((l) => l.role !== 'system' && l.text)?.text ?? 'No messages yet'}</span>}
             <ChevronDown className="jv-chev" size={16} aria-hidden />
           </button>
@@ -2010,13 +2032,13 @@ export function UltronPage() {
             {!log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
             {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
-                <b>{l.role === 'user' ? 'You' : l.role === 'ultron' ? 'Ultron' : 'System'}</b>
+                <b>{l.role === 'user' ? 'あなた' : l.role === 'ultron' ? 'ULTRON' : 'システム'}</b>
                 {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
               </p>
             ))}
             {heardLive && (
               <p className="jv-line jv-user jv-live-transcript" aria-label="Recognized speech">
-                <b>You</b>{heardLive}
+                <b>あなた</b>{heardLive}
               </p>
             )}
           </div>
