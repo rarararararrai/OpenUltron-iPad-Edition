@@ -232,7 +232,10 @@ def serve(
     inject_credentials()
 
     config = load_config()
-    minimal_startup = os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").lower() in {"1", "true", "yes"}
+    minimal_startup = (
+        os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").lower()
+        in {"1", "true", "yes"}
+    )
     print("ULTRON_STARTUP: config loaded", file=sys.stderr, flush=True)
 
     # Resolve host/port from CLI args or config
@@ -278,7 +281,11 @@ def serve(
         sys.exit(1)
 
     engine_name, engine = resolved
-    print(f"ULTRON_STARTUP: engine selected: {engine_name}", file=sys.stderr, flush=True)
+    print(
+        f"ULTRON_STARTUP: engine selected: {engine_name}",
+        file=sys.stderr,
+        flush=True,
+    )
 
     # Apply security guardrails
     from ultron.security import setup_security
@@ -309,14 +316,25 @@ def serve(
                 device="cpu",
                 compute_type="int8",
             )
-            print("ULTRON_STARTUP: Whisper STT configured; warming model", file=sys.stderr, flush=True)
+            print(
+                "ULTRON_STARTUP: Whisper STT configured; warming model",
+                file=sys.stderr,
+                flush=True,
+            )
             # Load the tiny model before the service is marked healthy. If the
             # first Safari upload triggered model download/initialization, the
             # Vercel proxy could time out while the UI remained in transcription.
             if speech_backend.health():
-                print("ULTRON_STARTUP: Whisper STT model ready", file=sys.stderr, flush=True)
+                print(
+                    "ULTRON_STARTUP: Whisper STT model ready",
+                    file=sys.stderr,
+                    flush=True,
+                )
             else:
-                logger.warning("Whisper STT model failed to initialize: %s", speech_backend.last_error())
+                logger.warning(
+                    "Whisper STT model failed to initialize: %s",
+                    speech_backend.last_error(),
+                )
         except Exception as exc:
             logger.warning("Whisper STT unavailable: %s", exc)
 
@@ -334,7 +352,11 @@ def serve(
             api_key=api_key,
             cors_origins=cors_origins,
         )
-        print("ULTRON_STARTUP: minimal API ready; binding port", file=sys.stderr, flush=True)
+        print(
+            "ULTRON_STARTUP: minimal API ready; binding port",
+            file=sys.stderr,
+            flush=True,
+        )
         run_server(app, host=bind_host, port=bind_port, log_level="info")
         return
 

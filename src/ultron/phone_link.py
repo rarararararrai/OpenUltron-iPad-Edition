@@ -77,6 +77,7 @@ def _valid_cloud_api_auth(scope, headers, receive, send) -> bool:  # noqa: ANN00
     if scope["type"] == "websocket":
         try:
             from starlette.websockets import WebSocket
+
             from ultron.server.auth_middleware import authenticate_websocket
 
             websocket = WebSocket(scope, receive=receive, send=send)
@@ -118,7 +119,11 @@ def guard_middleware(app):  # noqa: ANN001, ANN201
                 from starlette.responses import JSONResponse
 
                 await JSONResponse(
-                    {"detail": "Remote access requires a paired phone or valid API key"},
+                    {
+                        "detail": (
+                            "Remote access requires a paired phone or valid API key"
+                        )
+                    },
                     status_code=403,
                 )(scope, receive, send)
                 return

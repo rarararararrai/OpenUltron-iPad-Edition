@@ -296,7 +296,9 @@ class NIMEngine(InferenceEngine):
         # actual provider reachability is checked by the first inference call.
         if self.is_cloud:
             if not self._api_key:
-                logger.warning("NVIDIA NIM selected but no NVIDIA_API_KEY is configured")
+                logger.warning(
+                    "NVIDIA NIM selected but no NVIDIA_API_KEY is configured"
+                )
                 return False
             return True
 

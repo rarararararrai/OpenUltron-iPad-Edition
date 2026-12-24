@@ -125,8 +125,8 @@ elif not _DATA_BOUNDARY_BOOTSTRAP and _invoked_command(sys.argv[1:]) == "serve":
 
     cli.add_command(_lazy_serve, "serve")
 elif not _DATA_BOUNDARY_BOOTSTRAP:
-    from ultron.cli.scan_cmd import scan
     from ultron.cli._bootstrap import bootstrap_cmd
+    from ultron.cli.scan_cmd import scan
     from ultron.cli.add_cmd import add
     from ultron.cli.agent_cmd import agent
     from ultron.cli.ask import ask
