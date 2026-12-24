@@ -35,8 +35,10 @@ def _has_local_desktop() -> bool:
     session. Installing xdg-open would not make that remote process able to
     launch apps on the user's device.
     """
-    return _MAC or sys.platform == "win32" or bool(
-        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    return (
+        _MAC
+        or sys.platform == "win32"
+        or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     )
 
 
