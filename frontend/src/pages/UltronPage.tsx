@@ -1218,7 +1218,7 @@ export function UltronPage() {
             if (runId !== runIdRef.current) return;
             if (abort.signal.aborted) return;
             const detail = retryError instanceof Error ? retryError.message : String(retryError);
-            setLog((l) => [...l.slice(0, -1), { role: 'system', text: \`Qwenから回答を取得できませんでした: \${detail}\` }, l[l.length - 1]]);
+            setLog((l) => [...l.slice(0, -1), { role: 'system', text: 'Qwenから回答を取得できませんでした: ' + detail }, l[l.length - 1]]);
           }
         }
       }
