@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import smtplib
 import sys
 import threading
@@ -2023,9 +2024,22 @@ def _check(request: Request, json_body: bool = False) -> None:
         raise HTTPException(status_code=403, detail="Origin not allowed")
     from ultron import owner_lock, phone_link
 
-    # Off this PC: only the paired phone (Tailscale), carrying its key.
-    if not phone_link.is_local(request.headers) and not phone_link.verify(
-        request.headers.get(phone_link.HEADER)
+    # Requests relayed by the trusted Vercel server use the server API bearer.
+    # The outer guard middleware has already validated this same credential;
+    # repeat the check here because this route-level guard also protects direct calls.
+    expected = os.environ.get("OPENJARVIS_API_KEY", "").strip()
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    cloud_authorized = bool(
+        expected
+        and scheme.lower() == "bearer"
+        and token
+        and secrets.compare_digest(token.strip(), expected)
+    )
+    # Off this PC: allow either the paired phone or the authenticated cloud proxy.
+    if (
+        not phone_link.is_local(request.headers)
+        and not phone_link.verify(request.headers.get(phone_link.HEADER))
+        and not cloud_authorized
     ):
         raise HTTPException(status_code=403, detail="Host not allowed")
 
