@@ -718,9 +718,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             "email": lambda: ultron_brain.check_email(3),
             "calendar": (
                 lambda: calendar_events("today")
-                if os.environ.get("GOOGLE_CALENDAR_ICS", "").strip().startswith("https://")
-                else None
-            ),
+            )
+            if os.environ.get("GOOGLE_CALENDAR_ICS", "").strip().startswith("https://")
+            else None,
             "news": lambda: [
                 {"title": n.get("title"), "source": n.get("source")}
                 for n in __import__("ddgs")
