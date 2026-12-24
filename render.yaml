@@ -17,7 +17,7 @@ services:
     envVars:
       # Force the cloud engine path. The free Render plan has no GPU and the
       # bundled local backends (Ollama/vLLM) cannot run here. The command above
-      # selects the OpenAI-backed cloud engine and a model it can serve.
+      # selects NVIDIA NIM and a model advertised by its cloud API.
 
       # Keep Render's expected public port aligned with the fixed Docker
       # command above. Change both values together when customizing the port.

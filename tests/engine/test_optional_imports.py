@@ -7,15 +7,15 @@ from unittest import mock
 
 
 def test_optional_engine_import_errors_are_logged(caplog) -> None:
-    import ultron.engine as engine_module
+    import ultron.engine._discovery as discovery_module
 
     caplog.set_level(logging.DEBUG, logger="ultron.engine")
     with mock.patch.object(
-        engine_module.importlib,
+        discovery_module.importlib,
         "import_module",
         side_effect=ImportError("renamed SDK symbol"),
     ):
-        engine_module._register_optional_engines()
+        discovery_module._register_optional_engines()
 
     assert "Optional engine 'cloud' unavailable: renamed SDK symbol" in caplog.text
     assert "Optional engine 'litellm' unavailable: renamed SDK symbol" in caplog.text

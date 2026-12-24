@@ -40,7 +40,7 @@ def _docker_json_instruction(name: str) -> list[str]:
 
 
 def _run_fake_ultron(tmp_path: Path, argv: list[str]) -> list[str]:
-    """Run an argv assembled with Docker's exec-form ENTRYPOINT semantics."""
+    """Run a full executable command and return the arguments passed to Ultron."""
     fake_ultron = tmp_path / "ultron"
     fake_ultron.write_text(
         "#!/bin/sh\nprintf '%s\\0' \"$@\"\n",
@@ -55,43 +55,43 @@ def _run_fake_ultron(tmp_path: Path, argv: list[str]) -> list[str]:
     return completed.stdout.rstrip(b"\0").decode().split("\0")
 
 
-def test_render_selects_cloud_engine_through_the_serve_cli(tmp_path: Path) -> None:
+def test_render_selects_nvidia_nim_through_the_serve_cli(tmp_path: Path) -> None:
     service = _service()
     command = service["dockerCommand"]
     assert "$" not in command
     assert "/bin/sh" not in command
 
-    # Render replaces CMD but preserves the image's exec-form ENTRYPOINT.
+    # Render overrides CMD with a complete executable command.
     # Exercise the resulting argv without starting a real server.
-    argv = [*_docker_json_instruction("ENTRYPOINT"), *shlex.split(command)]
-    args = _run_fake_ultron(tmp_path, argv)
+    args = _run_fake_ultron(tmp_path, shlex.split(command))
 
     assert args == [
+        "--verbose",
         "serve",
         "--host",
         "0.0.0.0",
         "--port",
         "10000",
         "--engine",
-        "cloud",
+        "nim",
         "--model",
-        "gpt-4o-mini",
+        "qwen/qwen4-35b-a3b",
     ]
-    parsed = serve.make_context("serve", args[1:])
+    parsed = serve.make_context("serve", args[2:])
     assert parsed.params["host"] == "0.0.0.0"
     assert parsed.params["port"] == 10000
-    assert parsed.params["engine_key"] == "cloud"
-    assert parsed.params["model_name"] == "gpt-4o-mini"
+    assert parsed.params["engine_key"] == "nim"
+    assert parsed.params["model_name"] == "qwen/qwen4-35b-a3b"
     assert "OPENJARVIS_ENGINE" not in _env_vars(service)
     assert _env_vars(service)["PORT"] == {"key": "PORT", "value": "10000"}
 
 
-def test_docker_and_compose_command_overrides_remain_ultron_subcommands(
+def test_docker_and_compose_command_overrides_use_full_executable_argv(
     tmp_path: Path,
 ) -> None:
-    entrypoint = _docker_json_instruction("ENTRYPOINT")
     default_command = _docker_json_instruction("CMD")
     compose_override = [
+        "ultron",
         "serve",
         "--host",
         "0.0.0.0",
@@ -101,20 +101,16 @@ def test_docker_and_compose_command_overrides_remain_ultron_subcommands(
         "qwen3:8b",
     ]
 
-    assert entrypoint == ["ultron"]
     assert default_command == [
+        "ultron",
         "serve",
         "--host",
         "0.0.0.0",
         "--port",
         "8000",
     ]
-    assert (
-        _run_fake_ultron(tmp_path, [*entrypoint, *default_command]) == default_command
-    )
-    assert (
-        _run_fake_ultron(tmp_path, [*entrypoint, *compose_override]) == compose_override
-    )
+    assert _run_fake_ultron(tmp_path, default_command) == default_command[1:]
+    assert _run_fake_ultron(tmp_path, compose_override) == compose_override[1:]
 
 
 def test_render_does_not_advertise_an_unconsumed_cors_variable() -> None:
@@ -137,11 +133,11 @@ def test_render_contract_requires_one_supported_cloud_provider() -> None:
     assert service["runtime"] == "docker"
     assert service["dockerfilePath"] == "./deploy/docker/Dockerfile"
     assert service["healthCheckPath"] == "/health"
-    assert env["OPENAI_API_KEY"] == {"key": "OPENAI_API_KEY", "sync": False}
+    assert env["NVIDIA_API_KEY"] == {"key": "NVIDIA_API_KEY", "sync": False}
     # Every sync:false entry is mandatory during initial Blueprint creation.
     assert [
         item["key"] for item in service["envVars"] if item.get("sync") is False
-    ] == ["OPENAI_API_KEY"]
+    ] == ["NVIDIA_API_KEY"]
 
 
 def test_render_free_tier_ephemeral_storage_is_explicitly_documented() -> None:

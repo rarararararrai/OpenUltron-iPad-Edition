@@ -201,6 +201,7 @@ elif not _DATA_BOUNDARY_BOOTSTRAP:
     cli.add_command(gui, "gui")
     cli.add_command(tool, "tool")
     cli.add_command(registry, "registry")
+    cli.add_command(scan, "scan")
     cli.add_command(config, "config")
     cli.add_command(connect, "connect")
     cli.add_command(digest, "digest")

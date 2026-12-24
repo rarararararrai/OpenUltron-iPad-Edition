@@ -83,10 +83,7 @@ USER openjarvis
 
 EXPOSE 8000
 
-# Keep `ultron` as the image entrypoint so Docker and Compose command overrides
-# remain subcommands (for example, `docker run IMAGE serve ...`). Platforms
-# such as Render replace CMD while preserving this entrypoint.
-# Keep the full executable in CMD so platforms that override the Docker
-# command can provide a complete command without relying on ENTRYPOINT
-# argument-merging semantics.
+# The image intentionally has no ENTRYPOINT. CMD includes the full executable
+# so Docker, Compose, and hosted platforms can replace the command without
+# depending on ENTRYPOINT argument-merging semantics.
 CMD ["ultron", "serve", "--host", "0.0.0.0", "--port", "8000"]

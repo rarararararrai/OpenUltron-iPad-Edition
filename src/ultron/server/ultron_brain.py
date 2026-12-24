@@ -503,7 +503,7 @@ def get_weather(location: str) -> dict[str, Any]:
                 "timezone": "auto",
                 "forecast_days": 7,
             },
-            timeout=10,
+            timeout=8,
         )
         wx_response.raise_for_status()
         wx = wx_response.json()

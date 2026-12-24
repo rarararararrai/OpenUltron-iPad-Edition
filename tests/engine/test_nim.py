@@ -168,15 +168,14 @@ async def test_non_gateway_status_is_preserved(respx_mock, status, method) -> No
         engine.close()
 
 
-def test_health_falls_back_to_models(respx_mock) -> None:
-    respx_mock.get(f"{_HOST}/v1/health/ready").mock(return_value=httpx.Response(404))
-    models = respx_mock.get(f"{_HOST}/v1/models").mock(
-        return_value=httpx.Response(200, json={"data": []})
-    )
+def test_cloud_health_uses_configured_key_without_network_probe(
+    monkeypatch, respx_mock
+) -> None:
+    monkeypatch.setenv("NVIDIA_API_KEY", "test-key")
     engine = NIMEngine(host=_HOST)
 
     assert engine.health() is True
-    assert models.called
+    assert respx_mock.calls.call_count == 0
     engine.close()
 
 
