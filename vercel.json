@@ -1,7 +1,7 @@
 {
   "version": 2,
   "framework": "vite",
-  "installCommand": "npm ci --prefix frontend",
+  "installCommand": "npm install --prefix frontend",
   "buildCommand": "npm --prefix frontend run build:vercel",
   "outputDirectory": "frontend/dist",
   "rewrites": [
