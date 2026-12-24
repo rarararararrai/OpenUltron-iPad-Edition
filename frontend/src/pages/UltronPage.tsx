@@ -774,7 +774,7 @@ export function UltronPage() {
     rec.start();
     recorderRef.current = rec;
     Object.assign(vadRef.current, { speech: false, aboveSince: 0, belowSince: 0, speechFrom: 0, recStart: performance.now() });
-    setHeardLive('マイク待機中…');
+    setHeardLive('');
   }, []);
 
   const stopRecorder = useCallback(
@@ -2065,7 +2065,8 @@ export function UltronPage() {
           </button>
           <div className="jv-body" inert={folded.log}>
           <div ref={logRef} className="jv-log-body" aria-live="polite">
-            {!log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
+            {phase === 'listening' && !heardLive && <p className="jv-hint" role="status">マイク待機中…</p>}
+            {phase !== 'listening' && !log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
             {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? 'あなた' : l.role === 'ultron' ? 'ULTRON' : 'システム'}</b>
