@@ -40,7 +40,7 @@ _N = {"type": "number"}
 TOOLS = [
     _fn(
         "calculate",
-        "Evaluate mathematical expressions safely, including arithmetic, powers, pi, e and common math functions.",
+        "Safely evaluate arithmetic, powers, constants and common math functions.",
         {"expression": _S},
         ["expression"],
     ),
@@ -58,7 +58,8 @@ TOOLS = [
     ),
     _fn(
         "get_local_time",
-        "Get the current date, time, weekday and UTC offset for an IANA timezone; defaults to Asia/Tokyo.",
+        "Get current date/time, weekday and UTC offset for an IANA timezone; "
+        "defaults to Asia/Tokyo.",
         {"timezone": _S},
     ),
 ]
