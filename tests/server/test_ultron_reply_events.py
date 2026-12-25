@@ -79,6 +79,58 @@ def test_reply_stream_is_text_only(brain, monkeypatch):
     assert "".join(parts).strip() == "Here you go, sir."
 
 
+class _FakeStreamResponse:
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = lines
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args) -> None:
+        return None
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def iter_lines(self):
+        return iter(self.lines)
+
+
+def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None:
+    calls = 0
+
+    def fake_stream(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return _FakeStreamResponse(['data: [DONE]'])
+        return _FakeStreamResponse(
+            [
+                'data: {"choices":[{"delta":{"content":"Recovered answer"}}]}',
+                'data: [DONE]',
+            ]
+        )
+
+    monkeypatch.setattr(brain, "_endpoint", lambda _model: (
+        "https://provider.test/v1/chat/completions", {}, "test-model"
+    ))
+    monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
+    monkeypatch.setattr(brain.httpx, "stream", fake_stream)
+
+    stream = brain._chat_stream(MSGS, model="test-model")
+    chunks = []
+    while True:
+        try:
+            chunks.append(next(stream))
+        except StopIteration as stop:
+            result = stop.value
+            break
+
+    assert calls == 2
+    assert "".join(chunks) == "Recovered answer"
+    assert result["content"] == "Recovered answer"
+
+
 def _client() -> TestClient:
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
