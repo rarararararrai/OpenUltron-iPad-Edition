@@ -244,11 +244,10 @@ async def ingest_files(
             excerpt = text[:remaining]
             extracted_parts.append("### " + filename + "\n" + excerpt)
             extracted_characters += len(excerpt)
-        doc_id = str(uuid.uuid4())
-        doc_title = title or filename
-        chunks = _chunk_text(text)
-
         if store is not None:
+            doc_id = str(uuid.uuid4())
+            doc_title = title or filename
+            chunks = _chunk_text(text)
             for idx, chunk in enumerate(chunks):
                 store.store(
                     chunk,
