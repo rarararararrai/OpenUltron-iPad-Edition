@@ -145,7 +145,6 @@ def test_chat_stream_falls_back_after_repeated_empty_responses(
         "https://provider.test/v1/chat/completions", {}, "test-model"
     ))
     monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
-    monkeypatch.setattr(brain, "_chat_stream", brain._chat_stream)
     monkeypatch.setattr(brain, "CLOUD_MODEL", "cloud-model")
     monkeypatch.setattr(brain.httpx, "stream", empty_stream)
     monkeypatch.setenv("OPENJARVIS_MINIMAL_SERVER", "1")
