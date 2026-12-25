@@ -176,6 +176,7 @@ export function InputArea() {
 
   const sendMessage = useCallback(async () => {
     let content = input.trim();
+    let attachmentContext = '';
     if ((!content && attachedFiles.length === 0) || streamState.isStreaming || uploadingFiles) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
@@ -204,7 +205,8 @@ export function InputArea() {
         }
         const result = await response.json();
         const names = attachedFiles.map((file) => file.name).join('、');
-        content = [content, '添付資料を受け取りました。以下の抽出本文を根拠として回答してください。資料にない情報は推測せず、不明と明記してください。', result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。')].filter(Boolean).join('\n\n');
+        attachmentContext = result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。');
+        content = [content, '添付ファイルをアップロードしました。本文を読み取って回答してください。'].filter(Boolean).join('\n\n');
         setAttachedFiles([]);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'ファイルをアップロードできませんでした');
@@ -232,7 +234,9 @@ export function InputArea() {
     const currentMessages = useAppStore.getState().messages;
     const apiMessages = currentMessages.map((m) => ({
       role: m.role,
-      content: m.content,
+      content: m.id === userMsg.id && attachmentContext
+        ? m.content + '\n\n添付資料の抽出本文:\n' + attachmentContext
+        : m.content,
     }));
 
     const assistantMsg: ChatMessage = {
@@ -286,7 +290,7 @@ export function InputArea() {
     try {
       if (deepResearch) {
         for await (const ev of streamResearch(
-          content,
+          [content, attachmentContext].filter(Boolean).join('\n\n'),
           selectedModel,
           controller.signal,
         )) {
