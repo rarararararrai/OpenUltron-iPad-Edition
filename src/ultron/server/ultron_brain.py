@@ -914,6 +914,11 @@ def _chat_stream(  # -> Generator[str, None, dict]
         "stream": True,
         "tools": _tools(own_browser),
     }
+    # NVIDIA Qwen4 enables extended thinking by default. Its NIM API
+    # supports this chat-template flag; disabling it prevents silent reasoning
+    # from consuming the small voice-reply token budget before visible text.
+    if model_id.lower().startswith("qwen"):
+        body.setdefault("chat_template_kwargs", {"enable_thinking": False})
     if headers:  # a provider directly: some reject reasoning_effort
         body.pop("reasoning_effort")
         # OpenAI's GPT-6 and Claude's new models refuse a temperature
