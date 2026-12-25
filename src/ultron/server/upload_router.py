@@ -143,6 +143,7 @@ class PasteRequest(BaseModel):
 class IngestResponse(BaseModel):
     chunks_added: int
     source: str = "upload"
+    extracted_text: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -183,6 +184,9 @@ async def ingest_files(
     """Ingest uploaded files into the knowledge store."""
     store = _get_store()
     total_chunks = 0
+    extracted_parts: List[str] = []
+    extracted_characters = 0
+    max_return_chars = 40_000
 
     for upload in files:
         filename = upload.filename or "untitled"
@@ -226,6 +230,11 @@ async def ingest_files(
                 detail=f"No extractable text found in {filename}. Scanned PDFs and image-only slides need OCR.",
             )
 
+        remaining = max_return_chars - extracted_characters
+        if remaining > 0:
+            excerpt = text[:remaining]
+            extracted_parts.append("### " + filename + "\\n" + excerpt)
+            extracted_characters += len(excerpt)
         doc_id = str(uuid.uuid4())
         doc_title = title or filename
         chunks = _chunk_text(text)
@@ -248,4 +257,7 @@ async def ingest_files(
             doc_id,
         )
 
-    return IngestResponse(chunks_added=total_chunks)
+    extracted_text = "\\n\\n".join(extracted_parts)
+    if extracted_characters >= max_return_chars:
+        extracted_text += "\\n\\n[添付資料の本文は40,000文字で切り詰められています。必要に応じて資料を分割して添付してください。]"
+    return IngestResponse(chunks_added=total_chunks, extracted_text=extracted_text)
