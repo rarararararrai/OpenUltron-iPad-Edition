@@ -21,7 +21,8 @@ router = APIRouter(prefix="/v1/connectors/upload", tags=["upload"])
 # Helpers
 # ---------------------------------------------------------------------------
 
-_ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".pdf", ".docx"}
+_ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".pdf", ".docx", ".pptx"}
+_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def _chunk_text(text: str, max_chars: int = 1000) -> List[str]:
@@ -101,6 +102,28 @@ def _extract_text_from_docx(data: bytes) -> str:
         )
 
 
+def _extract_text_from_pptx(data: bytes) -> str:
+    """Extract slide text from a PowerPoint presentation."""
+    try:
+        from pptx import Presentation  # type: ignore[import-untyped]
+    except ImportError:
+        raise HTTPException(
+            status_code=500,
+            detail="PowerPoint parsing is not installed on this server.",
+        )
+    presentation = Presentation(io.BytesIO(data))
+    slides = []
+    for index, slide in enumerate(presentation.slides, start=1):
+        parts = [
+            shape.text.strip()
+            for shape in slide.shapes
+            if getattr(shape, "has_text_frame", False) and shape.text.strip()
+        ]
+        if parts:
+            slides.append(f"Slide {index}\\n" + "\\n".join(parts))
+    return "\\n\\n".join(slides)
+
+
 def _get_store() -> KnowledgeStore:
     """Return a KnowledgeStore pointing at the default knowledge DB."""
     db_path = DEFAULT_CONFIG_DIR / "knowledge.db"
@@ -175,6 +198,11 @@ async def ingest_files(
             )
 
         data = await upload.read()
+        if len(data) > _MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f\"File too large: {filename}. Maximum size is 10 MB per file.\",
+            )
 
         # Parse content based on extension
         if ext in (".txt", ".md", ".csv"):
@@ -186,12 +214,17 @@ async def ingest_files(
             text = _extract_text_from_pdf(data)
         elif ext == ".docx":
             text = _extract_text_from_docx(data)
+        elif ext == ".pptx":
+            text = _extract_text_from_pptx(data)
         else:
             continue
 
         text = text.strip()
         if not text:
-            continue
+            raise HTTPException(
+                status_code=422,
+                detail=f\"No extractable text found in {filename}. Scanned PDFs and image-only slides need OCR.\",
+            )
 
         doc_id = str(uuid.uuid4())
         doc_title = title or filename
