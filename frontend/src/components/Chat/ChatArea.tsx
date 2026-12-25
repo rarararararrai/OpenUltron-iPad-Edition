@@ -8,36 +8,70 @@ import { shouldAutoplayFinishedReply, useTtsStore } from '../../lib/tts';
 import { stripThinkTags } from '../../lib/message-text';
 import { PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 import { listConnectors } from '../../lib/connectors-api';
-
+import { NeuralOrb } from '../../lib/neuralOrb';
+import { OrbParams, resolveOrbState, type OrbState } from '../../lib/orbStates';
 
 function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string }) {
-  const particles = Array.from({ length: 96 }, (_, i) => {
-    const angle = i * 2.399963229728653;
-    const radius = 13 + ((i * 37) % 74);
-    const x = 100 + Math.cos(angle) * radius;
-    const y = 100 + Math.sin(angle) * radius * 0.82;
-    const size = 0.45 + ((i * 17) % 13) / 10;
-    return <circle key={i} cx={x} cy={y} r={size} className={i % 4 === 0 ? 'ultron-particle bright' : 'ultron-particle'} style={{ animationDelay: `${(i % 19) * -0.17}s` }} />;
-  });
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // Use the exact same WebGL2 renderer and state parameter table as voice mode.
+  // Only the phase source differs: the normal chat follows its stream lifecycle.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const orb = NeuralOrb.create(canvas);
+    const params = new OrbParams();
+    let raf = 0;
+    let last = 0;
+    let state: OrbState = 'idle';
+    let stateSince = 0;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+      const w = Math.round(width * dpr);
+      const h = Math.round(height * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+      last = now;
+      const phase = mode === 'thinking' ? 'thinking' : 'idle';
+      const next = resolveOrbState({ phase, effort: 'normal', tools: 0, wakeAt: -Infinity, doneAt: -Infinity, errorAt: -Infinity, now });
+      if (next !== state) { state = next; stateSince = now; }
+      if (orb && !orb.contextLost) {
+        orb.render({
+          t: now / 1000, dt, params: params.step(state, dt), stateAge: (now - stateSince) / 1000,
+          amp: 0, listen: 0, sinceWake: Infinity, sinceDone: Infinity, accent: '#ff2a1f',
+        });
+      } else {
+        // WebGL2 is required for the full voice-mode renderer; retain a quiet
+        // fallback surface rather than substituting a different animated orb.
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+          const g = ctx.createRadialGradient(width / 2, height / 2, 2, width / 2, height / 2, width * 0.46);
+          g.addColorStop(0, 'rgba(255,170,90,.9)');
+          g.addColorStop(.28, 'rgba(255,45,30,.72)');
+          g.addColorStop(1, 'rgba(90,0,12,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => { cancelAnimationFrame(raf); orb?.dispose(); };
+  }, [mode]);
+
   return (
     <section className={`ultron-chat-core-stage ${mode === 'thinking' ? 'is-thinking' : 'is-idle'}`} aria-label={`ULTRON core: ${label}`}>
       <div className="ultron-core-halo" />
       <div className="ultron-chat-core">
-        <svg viewBox="0 0 200 200" role="img" aria-label="Animated red ULTRON neural core">
-          <defs>
-            <radialGradient id="ultron-core-fill"><stop offset="0" stopColor="#fff0bd" /><stop offset=".13" stopColor="#ffad43" /><stop offset=".42" stopColor="#ff321f" /><stop offset=".76" stopColor="#a90012" stopOpacity=".72" /><stop offset="1" stopColor="#280006" stopOpacity="0" /></radialGradient>
-            <filter id="ultron-core-glow"><feGaussianBlur stdDeviation="4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-          </defs>
-          <circle cx="100" cy="100" r="77" fill="url(#ultron-core-fill)" opacity=".48" />
-          <g className="ultron-core-points" filter="url(#ultron-core-glow)">{particles}</g>
-          <circle cx="100" cy="100" r="53" fill="none" stroke="#ff4a2c" strokeOpacity=".48" strokeWidth=".7" />
-          <circle cx="100" cy="100" r="36" fill="none" stroke="#ffb05d" strokeOpacity=".4" strokeWidth=".7" strokeDasharray="2 4" />
-          <path d="M100 18 L100 30 M100 170 L100 182 M18 100 L30 100 M170 100 L182 100" stroke="#ff5a3d" strokeWidth="1" opacity=".65" />
-        </svg>
+        <canvas ref={canvasRef} className="ultron-chat-core-canvas" aria-label="ULTRON neural core" />
       </div>
-      <svg className="ultron-core-rings" viewBox="0 0 240 240" aria-hidden="true">
-        <circle cx="120" cy="120" r="112" /><circle cx="120" cy="120" r="101" /><circle cx="120" cy="120" r="88" /><circle cx="120" cy="120" r="74" />
-      </svg>
       <div className="ultron-core-caption"><span className="ultron-core-indicator" />{label}</div>
     </section>
   );
