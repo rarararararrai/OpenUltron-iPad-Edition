@@ -794,7 +794,7 @@ input, textarea, select { font-size: max(16px, 1em); }
 .ultron-chat-area>div:first-child{border-bottom:1px solid rgba(255,48,36,.10)}
 .ultron-chat-core-stage{height:clamp(170px,25vh,255px);flex:none;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;isolation:isolate}
 .ultron-chat-core{position:relative;width:clamp(132px,19vh,190px);aspect-ratio:1;z-index:2;filter:drop-shadow(0 0 16px rgba(255,40,25,.45));animation:ultron-core-breathe 4s ease-in-out infinite}
-.ultron-chat-core svg{width:100%;height:100%;overflow:visible}
+.ultron-chat-core svg,.ultron-chat-core-canvas{display:block;width:100%;height:100%;overflow:visible}.ultron-chat-core-canvas{position:absolute;inset:0}
 .ultron-core-halo{position:absolute;width:clamp(155px,23vh,225px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,38,20,.24),rgba(180,0,16,.08) 48%,transparent 72%);filter:blur(9px);animation:ultron-halo 3.4s ease-in-out infinite}
 .ultron-core-rings{position:absolute;width:clamp(170px,25vh,245px);height:auto;fill:none;stroke:#ff4936;stroke-opacity:.30;stroke-width:.75;filter:drop-shadow(0 0 4px rgba(255,45,30,.45));animation:ultron-ring-rotate 48s linear infinite}
 .ultron-core-rings circle:nth-child(2){stroke-dasharray:2 5;stroke-opacity:.58;animation:ultron-ring-counter 24s linear infinite}
