@@ -1005,9 +1005,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
 
     if not content and not calls:
         if _retry_empty:
-            logger.warning(
-                "Brain %s returned an empty stream; retrying once", model
-            )
+            logger.warning("Brain %s returned an empty stream; retrying once", model)
             return (
                 yield from _chat_stream(
                     messages,
