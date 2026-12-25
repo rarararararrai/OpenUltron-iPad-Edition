@@ -11,8 +11,10 @@ import { listConnectors } from '../../lib/connectors-api';
 import { NeuralOrb } from '../../lib/neuralOrb';
 import { OrbParams, resolveOrbState, type OrbState } from '../../lib/orbStates';
 
-function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string }) {
+function ChatCore({ mode, label }: { mode: 'idle' | 'thinking' | 'speaking'; label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   // Use the exact same WebGL2 renderer and state parameter table as voice mode.
   // Only the phase source differs: the normal chat follows its stream lifecycle.
@@ -38,7 +40,7 @@ function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string })
       }
       const dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
       last = now;
-      const phase = mode === 'thinking' ? 'thinking' : 'idle';
+      const phase = modeRef.current === 'thinking' ? 'thinking' : modeRef.current === 'speaking' ? 'speaking' : 'idle';
       const next = resolveOrbState({ phase, effort: 'normal', tools: 0, wakeAt: -Infinity, doneAt: -Infinity, errorAt: -Infinity, now });
       if (next !== state) { state = next; stateSince = now; }
       if (orb && !orb.contextLost) {
@@ -64,7 +66,7 @@ function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string })
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); orb?.dispose(); };
-  }, [mode]);
+  }, []);
 
   return (
     <section className={`ultron-chat-core-stage ${mode === 'thinking' ? 'is-thinking' : 'is-idle'}`} aria-label={`ULTRON core: ${label}`}>
@@ -105,6 +107,7 @@ export function ChatArea() {
   // partial sentence would be synthesized and then cut off by the next chunk.
   // autoSpokenId fences the message so re-renders cannot repeat it.
   const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
+  const ttsState = useTtsStore((s) => s.state);
   const voiceAutoplay = useAppStore((s) => s.settings.voiceAutoplay);
   // Probe the backend as soon as voice output is switched on. Without this the
   // first reply could never autoplay: `available` is only set by ensureHealth,
@@ -203,8 +206,8 @@ export function ChatArea() {
   const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
 
   const PanelIcon = systemPanelOpen ? PanelRightClose : PanelRightOpen;
-  const coreMode = isCurrentChatStreaming ? 'thinking' : 'idle';
-  const coreLabel = isCurrentChatStreaming ? 'PROCESSING' : 'ONLINE';
+  const coreMode = isCurrentChatStreaming ? 'thinking' : ttsState === 'loading' || ttsState === 'speaking' ? 'speaking' : 'idle';
+  const coreLabel = isCurrentChatStreaming ? 'PROCESSING' : coreMode === 'speaking' ? 'SPEAKING' : 'ONLINE';
 
   return (
     <div className="ultron-chat-area flex flex-col h-full">
