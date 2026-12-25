@@ -183,10 +183,10 @@ export function InputArea() {
     }
 
     if (attachedFiles.length > 0) {
-      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx']);
+      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx', 'pptx']);
       const invalid = attachedFiles.find((file) => !allowed.has(file.name.split('.').pop()?.toLowerCase() ?? '') || file.size > 10 * 1024 * 1024);
       if (invalid) {
-        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX、各10MBまで）');
+        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX / PPTX、各10MBまで）');
         return;
       }
       setUploadingFiles(true);
@@ -625,7 +625,7 @@ export function InputArea() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".txt,.md,.csv,.pdf,.docx"
+        accept=".txt,.md,.csv,.pdf,.docx,.pptx"
         className="hidden"
         onChange={(event) => {
           const incoming = Array.from(event.target.files ?? []);
