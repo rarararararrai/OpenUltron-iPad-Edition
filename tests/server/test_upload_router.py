@@ -14,7 +14,10 @@ async def test_chat_attachment_extracts_without_persistent_indexing(monkeypatch)
         pytest.fail("chat-only attachments must not initialize the knowledge store")
 
     monkeypatch.setattr(upload_router, "_get_store", unexpected_store)
-    upload = UploadFile(filename="notes.txt", file=BytesIO("資料の本文".encode("utf-8")))
+    upload = UploadFile(
+        filename="notes.txt",
+        file=BytesIO("資料の本文".encode("utf-8")),
+    )
 
     result = await upload_router.ingest_files(files=[upload], index=False)
 
