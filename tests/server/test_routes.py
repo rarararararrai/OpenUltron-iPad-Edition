@@ -2180,7 +2180,17 @@ class TestEmptyStreamRecovery:
 
         assert response.status_code == 200
         assert calls == 2
-        assert "Recovered response" in response.text
+        frames = [
+            frame.removeprefix("data: ")
+            for frame in response.text.split("\n\n")
+            if frame.startswith("data: ") and frame != "data: [DONE]"
+        ]
+        streamed_content = "".join(
+            choice.get("delta", {}).get("content", "")
+            for frame in frames
+            for choice in json.loads(frame).get("choices", [])
+        )
+        assert streamed_content == "Recovered response"
         assert "empty response after retrying" not in response.text
 
     def test_reports_clear_error_when_both_stream_attempts_are_empty(self):
