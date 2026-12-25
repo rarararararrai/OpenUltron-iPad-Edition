@@ -203,6 +203,7 @@ export function InputArea() {
           throw new Error(detail || ('Upload failed: ' + response.status));
         }
         const result = await response.json();
+        const names = attachedFiles.map((file) => file.name).join('、');
         content = [content, '添付資料を受け取りました。以下の抽出本文を根拠として回答してください。資料にない情報は推測せず、不明と明記してください。', result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。')].filter(Boolean).join('\n\n');
         setAttachedFiles([]);
       } catch (error) {
