@@ -296,6 +296,7 @@ async def ingest_files(
             excerpt = text[:remaining]
             extracted_parts.append("### " + filename + "\n" + excerpt)
             extracted_characters += len(excerpt)
+        indexed_chunks = 0
         if store is not None:
             doc_id = str(uuid.uuid4())
             doc_title = title or filename
@@ -309,12 +310,13 @@ async def ingest_files(
                     title=doc_title,
                     chunk_index=idx,
                 )
-            total_chunks += len(chunks)
+            indexed_chunks = len(chunks)
+            total_chunks += indexed_chunks
         logger.info(
-            "Ingested %d chunks from file %s (doc_id=%s)",
-            len(chunks),
+            "Extracted %d characters from %s; indexed %d chunks",
+            len(text),
             filename,
-            doc_id,
+            indexed_chunks,
         )
 
     extracted_text = "\n\n".join(extracted_parts)
