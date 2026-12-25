@@ -18,9 +18,10 @@ import numpy as np
 from ultron import languages
 
 VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
+JAPANESE_VOICE = os.environ.get("ULTRON_JAPANESE_VOICE", "ja-JP-KeitaNeural")
 PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
 RATE = os.environ.get("ULTRON_RATE", "-6%")
-# Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
+# Match the neural voice to the reply language; English voices mispronounce Japanese.
 HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", languages.get("hi")["tts_voice"])
 # Hindi in Latin letters ("haan sir, koi aur baat") too: the model often writes it that
 # way, and the Hindi voice reads it far better (Whisper check: 0.97 vs 0.78 match).
@@ -35,6 +36,11 @@ def is_hindi(text: str) -> bool:
     words = re.findall(r"[a-z]+", text.lower())
     hits = sum(w in _HINGLISH for w in words)
     return hits >= 2 and hits >= 0.25 * len(words)
+
+
+def is_japanese(text: str) -> bool:
+    """Japanese text containing kana or CJK ideographs."""
+    return bool(re.search(r"[ぁ-んァ-ヶ一-龯]", text))
 
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
@@ -86,7 +92,13 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if is_hindi(text) else voice or VOICE,
+            (
+                HINDI_VOICE
+                if is_hindi(text)
+                else JAPANESE_VOICE
+                if is_japanese(text)
+                else voice or VOICE
+            ),
             rate=RATE,
             pitch=PITCH,
         ).stream():
@@ -123,6 +135,9 @@ if __name__ == "__main__":
         "Aaj Hyderabad mein clear sky hai, temperature 23.7°C aur feels like 24.9°C."
     )
     assert is_hindi("नमस्ते सर")
+    assert is_japanese("こんにちは。Ultronです。")
+    assert is_japanese("今日の天気を教えて")
+    assert not is_japanese("Hello, I am Ultron.")
     assert not is_hindi("It's 12:26 AM. Your latest email is from GitHub.")
     assert not is_hindi("Open my email and read the latest message to me.")
     print("ultron fx ok")
