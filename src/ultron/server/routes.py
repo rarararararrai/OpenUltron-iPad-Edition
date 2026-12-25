@@ -300,12 +300,14 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
         if use_server_agent:
             return await _handle_agent_stream(
                 agent,
+                engine,
                 model,
                 request_body,
                 complexity_info,
                 trace_store=getattr(request.app.state, "trace_store", None),
                 bus=getattr(request.app.state, "bus", None),
                 memory_service=getattr(request.app.state, "memory_service", None),
+                app_config=config,
             )
         return await _handle_stream(
             engine,
@@ -731,6 +733,7 @@ def _handle_agent(
 
 async def _handle_agent_stream(
     agent,
+    engine,
     model: str,
     req: ChatCompletionRequest,
     complexity_info=None,
@@ -798,6 +801,39 @@ async def _handle_agent_stream(
             return
 
         content = _response_content(response)
+        if not content:
+            # Some configured agents can finish a turn with an empty assistant
+            # message (for example after an upstream model returns only hidden
+            # reasoning or a malformed/empty completion). Do not close the SSE
+            # stream silently: retry through the configured engine's direct
+            # completion path, which bypasses the agent orchestration layer.
+            logging.getLogger("ultron.server").warning(
+                "Agent returned an empty streamed answer for model %s; "
+                "retrying through the direct engine path",
+                model,
+            )
+            try:
+                response = await asyncio.to_thread(
+                    _handle_direct,
+                    engine,
+                    model,
+                    req,
+                    bus=bus,
+                    complexity_info=complexity_info,
+                    app_config=app_config,
+                )
+                content = _response_content(response)
+            except Exception as exc:
+                logging.getLogger("ultron.server").error(
+                    "Direct engine fallback failed for empty agent response: %s",
+                    exc,
+                    exc_info=True,
+                )
+        if not content:
+            content = (
+                "AIから回答を取得できませんでした。接続先モデルが空の応答を返しました。"
+                "モデル接続とAPI設定を確認して、もう一度お試しください。"
+            )
         if content:
             content_chunk = ChatCompletionChunk(
                 id=chunk_id,
