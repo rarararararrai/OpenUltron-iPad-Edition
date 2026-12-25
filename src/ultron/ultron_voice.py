@@ -12,8 +12,10 @@ import io
 import os
 import re
 import threading
+from typing import TYPE_CHECKING
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 from ultron import languages
 
@@ -54,6 +56,7 @@ def select_voice(text: str, voice: str | None = None) -> str:
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
+    import numpy as np
     from scipy.signal import butter, lfilter
 
     k = float(os.environ.get("ULTRON_FX", "1")) if amount is None else amount
@@ -125,6 +128,8 @@ def wav_bytes(
 
 if __name__ == "__main__":
     import sys
+
+    import numpy as np
 
     sr = 24000
     tone = np.sin(2 * np.pi * 220 * np.arange(sr) / sr).astype(np.float32) * 0.5
