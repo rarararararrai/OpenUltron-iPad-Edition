@@ -1105,7 +1105,7 @@ export function UltronPage() {
 
   // ------------------------------------------------------------- conversation
   const respond = useCallback(
-    async (text: string, spoken = false) => {
+    async (text: string, spoken = false, skipTypedTranslation = false) => {
       const runId = ++runIdRef.current;
       const abort = new AbortController();
       abortRef.current = abort;
@@ -1180,7 +1180,7 @@ export function UltronPage() {
         h.push({ role: 'assistant', content: `${replyRef.current} (cut off: the user spoke again)`.trim() });
       replyRef.current = '';
       // Typed Japanese is translated to English for Ultron's brain; keep the visible log in Japanese.
-      const brainInput = spoken ? text : await translateTypedToEnglish(text);
+      const brainInput = spoken || skipTypedTranslation ? text : await translateTypedToEnglish(text);
       if (runId !== runIdRef.current) return;
       historyRef.current.push({ role: 'user', content: brainInput });
       // A worked example pins the persona harder than the system prompt alone:
@@ -1675,7 +1675,7 @@ export function UltronPage() {
     else void startMic();
   }, [interrupt, resume, startMic, stopMic]);
 
-  const ask = (t: string) => {
+  const ask = (t: string, skipTypedTranslation = false) => {
     interrupt();
     // iPadOS Safari can block speech/audio that starts after the AI network wait.
     // Unlock both playback paths synchronously inside the submit/tap gesture.
@@ -1695,7 +1695,7 @@ export function UltronPage() {
       /* AudioContext output remains available as the other playback path. */
     }
     void stopRecorder();
-    void respond(t);
+    void respond(t, false, skipTypedTranslation);
   };
   const sendTyped = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1722,10 +1722,11 @@ export function UltronPage() {
         const extracted = typeof result.extracted_text === 'string' ? result.extracted_text.trim() : '';
         if (!extracted) throw new Error('ファイルから読み取れるテキストがありませんでした。');
         const names = attachedFiles.map((file) => file.name).join('、');
+        const instruction = t ? await translateTypedToEnglish(t) : 'Please read the attached files and respond to the user.';
         setDraft('');
         setAttachedFiles([]);
         setAttachmentStatus('');
-        ask([t, `添付ファイル（${names}）の内容を確認して回答してください。\n\n${extracted}`].filter(Boolean).join('\n\n'));
+        ask(`${instruction}\n\nAttached files: ${names}\n\n${extracted}`, true);
       } catch (error) {
         setAttachmentStatus(error instanceof Error ? error.message : 'ファイルの読み込みに失敗しました。');
       } finally {
@@ -2367,17 +2368,17 @@ export function UltronPage() {
         }}
       />
       {attachedFiles.length > 0 && (
-        <div className="jv-attachment-list" aria-label="添付ファイル">
+        <div className="jv-attachment-list" aria-label="添付ファイル" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 auto 8px', maxWidth: 920, padding: '0 8px' }}>
           {attachedFiles.map((file, index) => (
-            <span className="jv-attachment" key={file.name + index}>
+            <span className="jv-attachment" key={file.name + index} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: '1px solid rgba(255,42,31,.45)', borderRadius: 10, padding: '6px 9px', color: 'var(--jv-text, #f4dedd)', background: 'rgba(30,5,5,.85)', maxWidth: '100%' }}>
               <Paperclip size={13} />
-              <span>{file.name}</span>
+              <span style={{ maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
               <button type="button" onClick={() => setAttachedFiles((current) => current.filter((_, i) => i !== index))} aria-label={file.name + 'を削除'}>×</button>
             </span>
           ))}
         </div>
       )}
-      {attachmentStatus && <p className="jv-attachment-status" role="status">{attachmentStatus}</p>}
+      {attachmentStatus && <p className="jv-attachment-status" role="status" style={{ maxWidth: 920, margin: '0 auto 8px', padding: '0 8px', color: '#ff6b61', fontSize: 12 }}>{attachmentStatus}</p>}
       <form className="jv-bar" onSubmit={sendTyped}>
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Stop listening' : 'Start listening'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
