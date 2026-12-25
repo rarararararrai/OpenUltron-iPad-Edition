@@ -741,6 +741,7 @@ async def _handle_agent_stream(
     trace_store=None,
     bus=None,
     memory_service=None,
+    app_config=None,
 ):
     """Run the configured agent and return its result as an SSE response.
 
