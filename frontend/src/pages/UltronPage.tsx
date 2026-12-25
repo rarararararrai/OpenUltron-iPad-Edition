@@ -1045,8 +1045,11 @@ export function UltronPage() {
 
   // ----------------------------------------------------------------- speaking
   const playKokoro = useCallback(async (blob: Blob, runId: number) => {
-    const ctx = ctxRef.current ?? new AudioContext();
+    // iPadOS Safari may suspend Web Audio again after a network wait.
+    const ctx = ctxRef.current && ctxRef.current.state !== 'closed' ? ctxRef.current : new AudioContext();
     ctxRef.current = ctx;
+    if (ctx.state !== 'running') await ctx.resume();
+    if (runId !== runIdRef.current) return;
     if (!outAnalyserRef.current) {
       const out = ctx.createAnalyser();
       out.fftSize = 1024;
@@ -1055,34 +1058,58 @@ export function UltronPage() {
     }
     const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
     if (runId !== runIdRef.current) return;
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(outAnalyserRef.current!);
       src.onended = () => resolve();
       sourceRef.current = src;
-      src.start();
+      try { src.start(); } catch (error) { sourceRef.current = null; reject(error); }
     });
     sourceRef.current = null;
   }, []);
 
   const playBrowser = useCallback(
-    (text: string, runId: number) =>
-      new Promise<void>((resolve) => {
-        if (runId !== runIdRef.current) return resolve();
-        const s = settingsRef.current;
-        // Hindi needs a Hindi voice: an English one mangles it
-        const hindi = /[\u0900-\u097f]/.test(text);
-        // Android's WebView has no speechSynthesis: the phone's own voice instead.
-        if (onPhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang).catch(() => undefined).then(resolve);
-        const u = new SpeechSynthesisUtterance(text);
-        const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice, s.lang);
-        if (v) u.voice = v;
-        u.lang = hindi ? 'hi-IN' : s.lang;
-        u.rate = s.rate;
-        u.onend = u.onerror = () => resolve();
-        speechSynthesis.speak(u);
-      }),
+    async (text: string, runId: number): Promise<void> => {
+      if (runId !== runIdRef.current) return;
+      const s = settingsRef.current;
+      const hindi = /[\u0900-\u097f]/.test(text);
+      if (onPhone()) {
+        await speakNative(text, hindi ? 'hi-IN' : s.lang).catch((error) => console.warn('[ultron] native speech failed:', error));
+        return;
+      }
+      if (typeof window.speechSynthesis === 'undefined') {
+        console.error('[ultron] speechSynthesis is unavailable in this browser');
+        return;
+      }
+      const synth = window.speechSynthesis;
+      let voices = synth.getVoices();
+      if (!voices.length) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+        voices = synth.getVoices();
+      }
+      if (runId !== runIdRef.current) return;
+      const u = new SpeechSynthesisUtterance(text);
+      const v = hindi ? voices.find((x) => /^hi(-|$)/i.test(x.lang)) : pickBrowserVoice(s.browserVoice, s.lang);
+      if (v) u.voice = v;
+      u.lang = hindi ? 'hi-IN' : s.lang;
+      u.rate = s.rate;
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        let fallbackTimer = 0;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(fallbackTimer);
+          resolve();
+        };
+        fallbackTimer = window.setTimeout(finish, Math.max(12000, text.length * 350));
+        u.onend = finish;
+        u.onerror = (event) => { console.warn('[ultron] browser speech error:', event.error); finish(); };
+        try { synth.resume(); synth.speak(u); }
+        catch (error) { console.warn('[ultron] browser speech could not start:', error); finish(); }
+      });
+    },
     [],
   );
 
