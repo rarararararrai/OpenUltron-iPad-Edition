@@ -244,3 +244,30 @@ class TestApiKeyResolution:
             assert engine._client.headers["Authorization"] == "Bearer nim-key"
         finally:
             engine.close()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["stream", "stream_full"])
+async def test_qwen_disables_extended_thinking_by_default(respx_mock, method) -> None:
+    """Qwen must emit user-facing content instead of spending the output on hidden reasoning."""
+    body = "\\n".join(
+        [
+            'data: {"choices":[{"delta":{"content":"Visible answer"}}]}',
+            "data: [DONE]",
+        ]
+    )
+    route = respx_mock.post(_CHAT_URL).mock(return_value=httpx.Response(200, text=body))
+    engine = NIMEngine(host=_HOST)
+
+    try:
+        chunks = [chunk async for chunk in getattr(engine, method)(
+            _message(), model="qwen/qwen4-35b-a3b"
+        )]
+        payload = json.loads(route.calls[0].request.content)
+        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+        if method == "stream":
+            assert chunks == ["Visible answer"]
+        else:
+            assert chunks[0].content == "Visible answer"
+    finally:
+        engine.close()
+
