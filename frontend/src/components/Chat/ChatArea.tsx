@@ -6,8 +6,42 @@ import { StreamingDots } from './StreamingDots';
 import { useAppStore } from '../../lib/store';
 import { shouldAutoplayFinishedReply, useTtsStore } from '../../lib/tts';
 import { stripThinkTags } from '../../lib/message-text';
-import { Sparkles, PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
+import { PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 import { listConnectors } from '../../lib/connectors-api';
+
+
+function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string }) {
+  const particles = Array.from({ length: 96 }, (_, i) => {
+    const angle = i * 2.399963229728653;
+    const radius = 13 + ((i * 37) % 74);
+    const x = 100 + Math.cos(angle) * radius;
+    const y = 100 + Math.sin(angle) * radius * 0.82;
+    const size = 0.45 + ((i * 17) % 13) / 10;
+    return <circle key={i} cx={x} cy={y} r={size} className={i % 4 === 0 ? 'ultron-particle bright' : 'ultron-particle'} style={{ animationDelay: `${(i % 19) * -0.17}s` }} />;
+  });
+  return (
+    <section className={`ultron-chat-core-stage ${mode === 'thinking' ? 'is-thinking' : 'is-idle'}`} aria-label={`ULTRON core: ${label}`}>
+      <div className="ultron-core-halo" />
+      <div className="ultron-chat-core">
+        <svg viewBox="0 0 200 200" role="img" aria-label="Animated red ULTRON neural core">
+          <defs>
+            <radialGradient id="ultron-core-fill"><stop offset="0" stopColor="#fff0bd" /><stop offset=".13" stopColor="#ffad43" /><stop offset=".42" stopColor="#ff321f" /><stop offset=".76" stopColor="#a90012" stopOpacity=".72" /><stop offset="1" stopColor="#280006" stopOpacity="0" /></radialGradient>
+            <filter id="ultron-core-glow"><feGaussianBlur stdDeviation="4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          </defs>
+          <circle cx="100" cy="100" r="77" fill="url(#ultron-core-fill)" opacity=".48" />
+          <g className="ultron-core-points" filter="url(#ultron-core-glow)">{particles}</g>
+          <circle cx="100" cy="100" r="53" fill="none" stroke="#ff4a2c" strokeOpacity=".48" strokeWidth=".7" />
+          <circle cx="100" cy="100" r="36" fill="none" stroke="#ffb05d" strokeOpacity=".4" strokeWidth=".7" strokeDasharray="2 4" />
+          <path d="M100 18 L100 30 M100 170 L100 182 M18 100 L30 100 M170 100 L182 100" stroke="#ff5a3d" strokeWidth="1" opacity=".65" />
+        </svg>
+      </div>
+      <svg className="ultron-core-rings" viewBox="0 0 240 240" aria-hidden="true">
+        <circle cx="120" cy="120" r="112" /><circle cx="120" cy="120" r="101" /><circle cx="120" cy="120" r="88" /><circle cx="120" cy="120" r="74" />
+      </svg>
+      <div className="ultron-core-caption"><span className="ultron-core-indicator" />{label}</div>
+    </section>
+  );
+}
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -131,9 +165,11 @@ export function ChatArea() {
   const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
 
   const PanelIcon = systemPanelOpen ? PanelRightClose : PanelRightOpen;
+  const coreMode = isCurrentChatStreaming ? 'thinking' : 'idle';
+  const coreLabel = isCurrentChatStreaming ? 'PROCESSING' : 'ONLINE';
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="ultron-chat-area flex flex-col h-full">
       {/* Toggle bar */}
       <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
         <button
@@ -146,6 +182,7 @@ export function ChatArea() {
         </button>
       </div>
 
+      <ChatCore mode={coreMode} label={coreLabel} />
       {/* Data sources banner */}
       {hasConnectedSources === false && !bannerDismissed && (
         <div
@@ -180,80 +217,31 @@ export function ChatArea() {
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto"
       >
-        {isEmpty ? (
-          <div className="flex flex-col items-center justify-center h-full px-4">
-            <div
-              className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"
-              style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
-            >
-              <Sparkles size={24} />
+        <div className="ultron-chat-transcript max-w-[var(--chat-max-width)] mx-auto w-full px-4 py-5">
+          {isEmpty ? (
+            <div className="ultron-chat-welcome">
+              <h2>{getGreeting()}, operator.</h2>
+              <p>NEURAL INTERFACE ONLINE <span>·</span> Awaiting your command.</p>
+              <div className="ultron-chat-shortcuts">
+                <button onClick={() => navigate('/data-sources')}><Database size={14} /> Connect Data Sources</button>
+                <button onClick={() => { navigate('/data-sources'); setTimeout(() => window.dispatchEvent(new CustomEvent('switch-tab', { detail: 'messaging' })), 100); }}><MessageSquare size={14} /> Messaging Channels</button>
+              </div>
             </div>
-            <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
-              {getGreeting()}
-            </h2>
-            <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
-              Ask anything. Your AI runs locally — private, fast, and always available.
-            </p>
-
-            {/* Quick action hints */}
-            <div className="flex gap-3">
-              <button
-                onClick={() => navigate('/data-sources')}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs cursor-pointer transition-colors"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text-secondary)',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
-              >
-                <Database size={14} style={{ color: 'var(--color-accent)' }} />
-                Connect Data Sources
-              </button>
-              <button
-                onClick={() => { navigate('/data-sources'); setTimeout(() => window.dispatchEvent(new CustomEvent('switch-tab', { detail: 'messaging' })), 100); }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs cursor-pointer transition-colors"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text-secondary)',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
-              >
-                <MessageSquare size={14} style={{ color: 'var(--color-accent)' }} />
-                Set Up Messaging Channels
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
-            {messages.map((msg, i) => {
-              const isLastAssistant =
-                i === messages.length - 1 && msg.role === 'assistant';
-              return (
-                <MessageBubble
-                  key={msg.id}
-                  message={msg}
-                  isLive={isLastAssistant && isCurrentChatStreaming}
-                />
-              );
-            })}
-            {(() => {
-              if (!isCurrentChatStreaming || streamState.content !== '') return null;
-              // For research messages the ResearchTimeline handles its own
-              // pre-content loading state — suppress the generic dots.
-              const last = messages[messages.length - 1];
-              if (last?.role === 'assistant' && last.isResearch) return null;
-              return (
-                <div className="flex justify-start mb-4">
-                  <StreamingDots phase={streamState.phase} />
-                </div>
-              );
-            })()}
-          </div>
-        )}
+          ) : (
+            <>
+              {messages.map((msg, i) => {
+                const isLastAssistant = i === messages.length - 1 && msg.role === 'assistant';
+                return <MessageBubble key={msg.id} message={msg} isLive={isLastAssistant && isCurrentChatStreaming} />;
+              })}
+              {(() => {
+                if (!isCurrentChatStreaming || streamState.content !== '') return null;
+                const last = messages[messages.length - 1];
+                if (last?.role === 'assistant' && last.isResearch) return null;
+                return <div className="flex justify-start mb-4"><StreamingDots phase={streamState.phase} /></div>;
+              })()}
+            </>
+          )}
+        </div>
       </div>
       <InputArea />
     </div>
