@@ -131,6 +131,31 @@ def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None
     assert result["content"] == "Recovered answer"
 
 
+def test_chat_stream_falls_back_after_repeated_empty_responses(
+    brain, monkeypatch
+) -> None:
+    calls = 0
+
+    def empty_stream(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        return _FakeStreamResponse(["data: [DONE]"])
+
+    monkeypatch.setattr(brain, "_endpoint", lambda _model: (
+        "https://provider.test/v1/chat/completions", {}, "test-model"
+    ))
+    monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
+    monkeypatch.setattr(brain, "_chat_stream", brain._chat_stream)
+    monkeypatch.setattr(brain, "CLOUD_MODEL", "cloud-model")
+    monkeypatch.setattr(brain.httpx, "stream", empty_stream)
+    monkeypatch.setenv("OPENJARVIS_MINIMAL_SERVER", "1")
+
+    with pytest.raises(RuntimeError, match="completed with an empty response"):
+        list(brain._chat_stream(MSGS, model="test-model"))
+
+    assert calls == 4
+
+
 def _client() -> TestClient:
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
