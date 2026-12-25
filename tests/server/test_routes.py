@@ -2211,3 +2211,67 @@ class TestEmptyStreamRecovery:
         assert "could not get a response" in response.text
         assert response.text.rstrip().endswith("data: [DONE]")
 
+
+
+class TestToolStreamEmptyRecovery:
+    @staticmethod
+    def _payload():
+        return {
+            "model": "test-model",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "lookup",
+                        "description": "Look something up",
+                        "parameters": {"type": "object", "properties": {}},
+                    },
+                }
+            ],
+        }
+
+    def test_tool_stream_retries_empty_upstream_and_emits_valid_sse(self):
+        from ultron.engine._stubs import StreamChunk
+
+        engine = _make_engine()
+        calls = 0
+
+        async def flaky_stream_full(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return
+                yield  # pragma: no cover
+            yield StreamChunk(content="Recovered tool-mode answer")
+            yield StreamChunk(finish_reason="stop")
+
+        engine.stream_full = flaky_stream_full
+        client = TestClient(create_app(engine, "test-model", config=_test_config()))
+        response = client.post("/v1/chat/completions", json=self._payload())
+
+        assert response.status_code == 200
+        assert calls == 2
+        assert "Recovered tool-mode answer" in response.text
+        assert "\\n\\n" not in response.text
+        assert response.text.rstrip().endswith("data: [DONE]")
+
+    def test_tool_stream_returns_clear_error_after_two_empty_attempts(self):
+        engine = _make_engine()
+        calls = 0
+
+        async def empty_stream_full(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if False:
+                yield None
+
+        engine.stream_full = empty_stream_full
+        client = TestClient(create_app(engine, "test-model", config=_test_config()))
+        response = client.post("/v1/chat/completions", json=self._payload())
+
+        assert response.status_code == 200
+        assert calls == 2
+        assert "AIから回答を取得できませんでした" in response.text
+        assert response.text.rstrip().endswith("data: [DONE]")
