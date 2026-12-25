@@ -233,7 +233,7 @@ async def ingest_files(
         remaining = max_return_chars - extracted_characters
         if remaining > 0:
             excerpt = text[:remaining]
-            extracted_parts.append("### " + filename + "\\n" + excerpt)
+            extracted_parts.append("### " + filename + "\n" + excerpt)
             extracted_characters += len(excerpt)
         doc_id = str(uuid.uuid4())
         doc_title = title or filename
@@ -257,7 +257,7 @@ async def ingest_files(
             doc_id,
         )
 
-    extracted_text = "\\n\\n".join(extracted_parts)
+    extracted_text = "\n\n".join(extracted_parts)
     if extracted_characters >= max_return_chars:
-        extracted_text += "\\n\\n[添付資料の本文は40,000文字で切り詰められています。必要に応じて資料を分割して添付してください。]"
+        extracted_text += "\n\n[添付資料の本文は40,000文字で切り詰められています。必要に応じて資料を分割して添付してください。]"
     return IngestResponse(chunks_added=total_chunks, extracted_text=extracted_text)
