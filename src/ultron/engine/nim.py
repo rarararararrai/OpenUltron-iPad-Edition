@@ -92,6 +92,12 @@ class NIMEngine(InferenceEngine):
             "stream": False,
             **kwargs,
         }
+        # Qwen reasoning-capable models can spend the entire output budget
+        # in hidden reasoning tokens, leaving delta.content empty. The chat UI
+        # expects a user-facing answer, so disable extended thinking by default
+        # for Qwen unless the caller explicitly supplied template settings.
+        if model.lower().startswith("qwen"):
+            payload.setdefault("chat_template_kwargs", {"enable_thinking": False})
         if "tools" in payload and "tool_choice" not in payload:
             payload["tool_choice"] = "auto"
         try:
@@ -163,6 +169,12 @@ class NIMEngine(InferenceEngine):
             "stream": True,
             **kwargs,
         }
+        # Qwen reasoning-capable models can spend the entire output budget
+        # in hidden reasoning tokens, leaving delta.content empty. The chat UI
+        # expects a user-facing answer, so disable extended thinking by default
+        # for Qwen unless the caller explicitly supplied template settings.
+        if model.lower().startswith("qwen"):
+            payload.setdefault("chat_template_kwargs", {"enable_thinking": False})
         if "tools" in payload and "tool_choice" not in payload:
             payload["tool_choice"] = "auto"
         try:
@@ -221,6 +233,12 @@ class NIMEngine(InferenceEngine):
             "stream": True,
             **kwargs,
         }
+        # Qwen reasoning-capable models can spend the entire output budget
+        # in hidden reasoning tokens, leaving delta.content empty. The chat UI
+        # expects a user-facing answer, so disable extended thinking by default
+        # for Qwen unless the caller explicitly supplied template settings.
+        if model.lower().startswith("qwen"):
+            payload.setdefault("chat_template_kwargs", {"enable_thinking": False})
         if "tools" in payload and "tool_choice" not in payload:
             payload["tool_choice"] = "auto"
         try:
