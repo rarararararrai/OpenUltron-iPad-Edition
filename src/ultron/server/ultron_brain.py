@@ -895,6 +895,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
     own_browser: bool = True,
     model: str = BRAIN_MODEL,
     effort: str | None = None,
+    _retry_empty: bool = True,
 ):
     """Streamed completion with tools: yields text deltas, returns the full
     message (content + tool_calls). The combo, then the local model, if it fails first."""
@@ -966,6 +967,21 @@ def _chat_stream(  # -> Generator[str, None, dict]
                         slot["function"]["name"] or fn.get("name") or ""
                     )
                     slot["function"]["arguments"] += fn.get("arguments") or ""
+            if not content and not calls:
+                if _retry_empty:
+                    logger.warning(
+                        "Brain %s returned an empty stream; retrying once", model
+                    )
+                    return (
+                        yield from _chat_stream(
+                            messages,
+                            own_browser,
+                            model,
+                            effort,
+                            _retry_empty=False,
+                        )
+                    )
+                raise RuntimeError("AI provider completed with an empty response")
     except Exception as exc:
         if content or calls:
             raise
