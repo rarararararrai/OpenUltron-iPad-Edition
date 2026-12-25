@@ -532,20 +532,34 @@ export function InputArea() {
         complexity_tier: complexity?.tier,
         suggested_max_tokens: complexity?.suggested_max_tokens,
       };
-      // Do not block chat completion on a separate digest-status request.
-      // Digest audio is fetched only by the digest UI when it is actually opened.
-      const audioMeta: { url: string } | undefined = undefined;
-
+      // Finish the chat immediately; check optional digest audio in the background.
       updateLastAssistant(
         convId,
         accumulatedContent,
         toolCalls.length > 0 ? toolCalls : undefined,
         usage,
         telemetry,
-        audioMeta,
+        undefined,
         researchTraces.length > 0 ? researchTraces : undefined,
         researchSourcesByRef.size > 0 ? flushSources() : undefined,
       );
+      void fetch(getBase() + '/api/digest', { headers: authHeaders() })
+        .then((response) => response.ok ? response.json() : null)
+        .then((digest) => {
+          if (digest?.audio_available) {
+            updateLastAssistant(
+              convId,
+              accumulatedContent,
+              toolCalls.length > 0 ? toolCalls : undefined,
+              usage,
+              telemetry,
+              { url: getBase() + '/api/digest/audio' },
+              researchTraces.length > 0 ? researchTraces : undefined,
+              researchSourcesByRef.size > 0 ? flushSources() : undefined,
+            );
+          }
+        })
+        .catch(() => {});
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
