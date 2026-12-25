@@ -277,6 +277,7 @@ export function InputArea() {
       timestamp: Date.now(),
     };
     addMessage(convId, userMsg);
+    setAttachedFiles([]);
 
     // Build API messages before adding assistant placeholder
     const currentMessages = useAppStore.getState().messages;
