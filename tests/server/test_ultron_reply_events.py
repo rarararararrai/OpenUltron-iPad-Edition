@@ -105,17 +105,23 @@ def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None
         calls += 1
         payloads.append(kwargs["json"])
         if calls == 1:
-            return _FakeStreamResponse(['data: [DONE]'])
+            return _FakeStreamResponse(["data: [DONE]"])
         return _FakeStreamResponse(
             [
                 'data: {"choices":[{"delta":{"content":"Recovered answer"}}]}',
-                'data: [DONE]',
+                "data: [DONE]",
             ]
         )
 
-    monkeypatch.setattr(brain, "_endpoint", lambda _model: (
-        "https://provider.test/v1/chat/completions", {}, "qwen/qwen4-35b-a3b"
-    ))
+    monkeypatch.setattr(
+        brain,
+        "_endpoint",
+        lambda _model: (
+            "https://provider.test/v1/chat/completions",
+            {},
+            "qwen/qwen4-35b-a3b",
+        ),
+    )
     monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
     monkeypatch.setattr(brain.httpx, "stream", fake_stream)
 
@@ -147,9 +153,11 @@ def test_chat_stream_falls_back_after_repeated_empty_responses(
         calls += 1
         return _FakeStreamResponse(["data: [DONE]"])
 
-    monkeypatch.setattr(brain, "_endpoint", lambda _model: (
-        "https://provider.test/v1/chat/completions", {}, "test-model"
-    ))
+    monkeypatch.setattr(
+        brain,
+        "_endpoint",
+        lambda _model: ("https://provider.test/v1/chat/completions", {}, "test-model"),
+    )
     monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
     monkeypatch.setattr(brain, "CLOUD_MODEL", "cloud-model")
     monkeypatch.setattr(brain.httpx, "stream", empty_stream)
