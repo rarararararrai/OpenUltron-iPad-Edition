@@ -884,14 +884,38 @@ async def _handle_stream_tools(
         yield f"data: {first_chunk.model_dump_json()}\n\n"
 
         finish_reason = "stop"
-        try:
-            async for sc in engine.stream_full(
-                messages,
-                model=model,
-                temperature=req.temperature,
-                max_tokens=req.max_tokens,
-                tools=req.tools,
-            ):
+        # Buffer each attempt before emitting SSE so an empty upstream stream
+        # can be retried without duplicating partial text or tool calls.
+        stream_chunks = []
+        stream_error = None
+        for attempt in range(2):
+            try:
+                stream_chunks = [
+                    sc async for sc in engine.stream_full(
+                        messages,
+                        model=model,
+                        temperature=req.temperature,
+                        max_tokens=req.max_tokens,
+                        tools=req.tools,
+                    )
+                ]
+                if any(sc.content or sc.tool_calls for sc in stream_chunks):
+                    stream_error = None
+                    break
+                stream_error = RuntimeError("The model provider returned an empty tool stream.")
+            except Exception as exc:
+                stream_error = exc
+            if attempt == 0:
+                import asyncio
+                import logging
+                logging.getLogger("ultron.server").warning(
+                    "Empty or failed tool stream from %s for model %s; retrying once: %s",
+                    telemetry_engine, model, stream_error,
+                )
+                await asyncio.sleep(0.5)
+
+        if stream_error is None:
+            for sc in stream_chunks:
                 if sc.content:
                     full_content += sc.content
                     content_chunk = ChatCompletionChunk(
@@ -899,18 +923,18 @@ async def _handle_stream_tools(
                         model=model,
                         choices=[StreamChoice(delta=DeltaMessage(content=sc.content))],
                     )
-                    yield f"data: {content_chunk.model_dump_json()}\n\n"
+                    yield f"data: {content_chunk.model_dump_json()}\\n\\n"
                 if sc.tool_calls:
                     tc_chunk = ChatCompletionChunk(
                         id=chunk_id,
                         model=model,
-                        choices=[
-                            StreamChoice(delta=DeltaMessage(tool_calls=sc.tool_calls))
-                        ],
+                        choices=[StreamChoice(delta=DeltaMessage(tool_calls=sc.tool_calls))],
                     )
-                    yield f"data: {tc_chunk.model_dump_json()}\n\n"
+                    yield f"data: {tc_chunk.model_dump_json()}\\n\\n"
                 if sc.finish_reason:
                     finish_reason = sc.finish_reason
+        else:
+            exc = stream_error
         except Exception as exc:
             import logging
 
