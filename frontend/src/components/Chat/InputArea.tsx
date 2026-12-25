@@ -184,10 +184,10 @@ export function InputArea() {
     }
 
     if (attachedFiles.length > 0) {
-      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx', 'pptx']);
+      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx', 'pptx', 'xlsx']);
       const invalid = attachedFiles.find((file) => !allowed.has(file.name.split('.').pop()?.toLowerCase() ?? '') || file.size > 10 * 1024 * 1024);
       if (invalid) {
-        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX / PPTX、各10MBまで）');
+        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX / PPTX / XLSX、各10MBまで）');
         return;
       }
       setUploadingFiles(true);
@@ -650,7 +650,7 @@ export function InputArea() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".txt,.md,.csv,.pdf,.docx,.pptx"
+        accept=".txt,.md,.csv,.pdf,.docx,.pptx,.xlsx"
         className="hidden"
         onChange={(event) => {
           const incoming = Array.from(event.target.files ?? []);
@@ -683,7 +683,7 @@ export function InputArea() {
           disabled={streamState.isStreaming || uploadingFiles || attachedFiles.length >= 3}
           className="shrink-0 rounded-lg p-2 cursor-pointer disabled:opacity-40"
           style={{ color: 'var(--color-text-tertiary)' }}
-          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX / PPTX）"
+          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX / PPTX / XLSX）"
           aria-label="ファイルを添付"
         >
           <Paperclip size={17} />
