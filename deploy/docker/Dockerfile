@@ -61,9 +61,9 @@ RUN uv pip install --system --no-deps . && \
     uv pip install --system --no-deps /tmp/openjarvis-rust-wheel/*.whl && \
     python3 -c "import openjarvis_rust; print('openjarvis_rust ok')" && \
     uv pip install --system --no-deps "edge-tts==7.3.1" "tabulate==0.10.0" "scipy>=1.12" && \
-    uv pip install --system "pdfplumber==0.11.7" "python-docx==1.2.0" "python-pptx==1.0.2" "reportlab==4.4.4" && \
+    uv pip install --system "pdfplumber==0.11.7" "python-docx==1.2.0" "python-pptx==1.0.2" "reportlab==4.4.4" "openpyxl==3.1.5" && \
     python3 -c "import edge_tts, scipy.signal, faster_whisper; print('edge_tts ok')" && \
-    python3 -c "import pdfplumber, docx, pptx, reportlab; print('document parsers ok')" && \
+    python3 -c "import pdfplumber, docx, pptx, reportlab, openpyxl; print('document parsers ok')" && \
     python3 -m pip uninstall -y maturin && \
     rm -rf /tmp/openjarvis-rust-wheel rust
 
