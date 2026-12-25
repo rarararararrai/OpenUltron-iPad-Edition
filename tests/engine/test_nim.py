@@ -40,7 +40,6 @@ def test_generate_preserves_tools_on_unsupported_request(respx_mock) -> None:
     assert payload["tool_choice"] == "auto"
     engine.close()
 
-
 @pytest.mark.asyncio
 async def test_stream_uses_async_http_and_sends_auth(respx_mock, monkeypatch) -> None:
     monkeypatch.setenv("NIM_API_KEY", "secret-token")
@@ -166,8 +165,6 @@ async def test_non_gateway_status_is_preserved(respx_mock, status, method) -> No
         assert route.call_count == 1
     finally:
         engine.close()
-
-
 def test_cloud_health_uses_configured_key_without_network_probe(
     monkeypatch, respx_mock
 ) -> None:
@@ -259,9 +256,12 @@ async def test_qwen_disables_extended_thinking_by_default(respx_mock, method) ->
     engine = NIMEngine(host=_HOST)
 
     try:
-        chunks = [chunk async for chunk in getattr(engine, method)(
-            _message(), model="qwen/qwen4-35b-a3b"
-        )]
+        chunks = [
+            chunk
+            async for chunk in getattr(engine, method)(
+                _message(), model="qwen/qwen4-35b-a3b"
+            )
+        ]
         payload = json.loads(route.calls[0].request.content)
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}
         if method == "stream":
