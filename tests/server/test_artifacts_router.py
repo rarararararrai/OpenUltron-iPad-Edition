@@ -32,7 +32,6 @@ def test_export_request_rejects_unsupported_formats():
         ExportRequest(content="hello", format="exe")
 
 
-
 def test_docx_export_produces_a_word_package():
     pytest.importorskip("docx")
     result = _make_docx("# 仕様書\n\n## 概要\n本文です。")
