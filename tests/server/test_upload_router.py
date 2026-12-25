@@ -51,7 +51,6 @@ async def test_data_source_upload_still_indexes_by_default(monkeypatch):
     assert "one paragraph" in result.extracted_text
 
 
-
 def test_xlsx_extraction_reads_sheet_names_and_cells():
     openpyxl = pytest.importorskip("openpyxl")
     workbook = openpyxl.Workbook()
