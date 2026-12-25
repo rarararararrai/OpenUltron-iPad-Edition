@@ -72,6 +72,10 @@ function ChatCore({ mode, label }: { mode: 'idle' | 'thinking'; label: string })
       <div className="ultron-chat-core">
         <canvas ref={canvasRef} className="ultron-chat-core-canvas" aria-label="ULTRON neural core" />
       </div>
+      <svg className="ultron-core-rings" viewBox="0 0 400 400" aria-hidden="true">
+        <circle cx="200" cy="200" r="190" strokeWidth="6" strokeDasharray="1 8.95" />
+        <circle cx="200" cy="200" r="176" strokeWidth="1.5" strokeDasharray="120 1000" className="arc" />
+      </svg>
       <div className="ultron-core-caption"><span className="ultron-core-indicator" />{label}</div>
     </section>
   );
