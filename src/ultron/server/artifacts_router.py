@@ -23,9 +23,7 @@ class ExportRequest(BaseModel):
 
 
 def _safe_filename(value: str) -> str:
-    value = re.sub(
-        r"[^\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE
-    ).strip(".-")
+    value = re.sub(r"[^\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE).strip(".-")
     return (value or "ultron-document")[:80]
 
 
@@ -242,7 +240,5 @@ async def export_document(body: ExportRequest):
         media_type = "application/pdf"
 
     filename = name + "." + body.format
-    headers = {
-        "Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename)
-    }
+    headers = {"Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename)}
     return StreamingResponse(io.BytesIO(data), media_type=media_type, headers=headers)
