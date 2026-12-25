@@ -194,6 +194,9 @@ export function InputArea() {
       try {
         const form = new FormData();
         attachedFiles.forEach((file) => form.append('files', file, file.name));
+        // Chat uses extracted text in this turn; skip the slower persistent
+        // knowledge-base indexing performed by the Data Sources page.
+        form.append('index', 'false');
         const response = await fetch(getBase() + '/v1/connectors/upload/ingest/files', {
           method: 'POST',
           headers: authHeaders(),
@@ -206,7 +209,11 @@ export function InputArea() {
         const result = await response.json();
         const names = attachedFiles.map((file) => file.name).join('、');
         attachmentContext = result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。');
-        content = [content, '添付ファイルをアップロードしました。本文を読み取って回答してください。'].filter(Boolean).join('\n\n');
+        content = [
+          content,
+          '添付ファイル: ' + names,
+          '添付資料の本文を読み取って回答してください。',
+        ].filter(Boolean).join('\n\n');
         setAttachedFiles([]);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'ファイルをアップロードできませんでした');
@@ -676,7 +683,7 @@ export function InputArea() {
           disabled={streamState.isStreaming || uploadingFiles || attachedFiles.length >= 3}
           className="shrink-0 rounded-lg p-2 cursor-pointer disabled:opacity-40"
           style={{ color: 'var(--color-text-tertiary)' }}
-          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX）"
+          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX / PPTX）"
           aria-label="ファイルを添付"
         >
           <Paperclip size={17} />
