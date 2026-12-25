@@ -204,7 +204,7 @@ export function InputArea() {
         }
         const result = await response.json();
         const names = attachedFiles.map((file) => file.name).join('、');
-        content = [content, '添付ファイル「' + names + '」を知識ベースに登録しました（' + (result.chunks_added ?? 0) + 'チャンク）。登録資料を参照して回答してください。資料を参照できない場合は、その旨を明示してください。'].filter(Boolean).join('\n\n');
+        content = [content, '添付資料を受け取りました。以下の抽出本文を根拠として回答してください。資料にない情報は推測せず、不明と明記してください。', result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。')].filter(Boolean).join('\n\n');
         setAttachedFiles([]);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'ファイルをアップロードできませんでした');
