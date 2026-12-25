@@ -180,9 +180,15 @@ async def ingest_paste(body: PasteRequest) -> IngestResponse:
 async def ingest_files(
     files: List[UploadFile] = File(...),
     title: Optional[str] = Form(None),
+    index: bool = Form(True),
 ) -> IngestResponse:
-    """Ingest uploaded files into the knowledge store."""
-    store = _get_store()
+    """Extract uploaded files and optionally index them in the knowledge store.
+
+    Chat attachments pass index=false: their extracted text is sent directly to
+    the active conversation, avoiding a slower and unnecessary persistent
+    knowledge-base write. The Data Sources page keeps the default index=true.
+    """
+    store = _get_store() if index else None
     total_chunks = 0
     extracted_parts: List[str] = []
     extracted_characters = 0
@@ -242,17 +248,17 @@ async def ingest_files(
         doc_title = title or filename
         chunks = _chunk_text(text)
 
-        for idx, chunk in enumerate(chunks):
-            store.store(
-                chunk,
-                source="upload",
-                doc_type=ext.lstrip("."),
-                doc_id=doc_id,
-                title=doc_title,
-                chunk_index=idx,
-            )
-
-        total_chunks += len(chunks)
+        if store is not None:
+            for idx, chunk in enumerate(chunks):
+                store.store(
+                    chunk,
+                    source="upload",
+                    doc_type=ext.lstrip("."),
+                    doc_id=doc_id,
+                    title=doc_title,
+                    chunk_index=idx,
+                )
+            total_chunks += len(chunks)
         logger.info(
             "Ingested %d chunks from file %s (doc_id=%s)",
             len(chunks),
