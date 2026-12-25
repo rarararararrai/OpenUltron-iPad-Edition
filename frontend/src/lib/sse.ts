@@ -112,7 +112,7 @@ export async function* streamChat(
 
       buffer += decoder.decode();
       if (buffer) {
-        const finalLines = buffer.split(/\\r?\\n/);
+        const finalLines = buffer.split(/\r?\n/);
         for (const line of finalLines) {
           if (line.startsWith('event:')) currentEvent = line.slice(6).trim();
           else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
