@@ -316,7 +316,7 @@ function GenericConnectPanel({
 // Upload / Paste form
 // ---------------------------------------------------------------------------
 
-const ACCEPTED_EXTENSIONS = '.txt,.md,.pdf,.docx,.pptx,.csv';
+const ACCEPTED_EXTENSIONS = '.txt,.md,.pdf,.docx,.pptx,.xlsx,.csv';
 
 function UploadForm({ onDone }: { onDone?: () => void }) {
   const [tab, setTab] = useState<'paste' | 'upload'>('paste');
