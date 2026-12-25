@@ -16,7 +16,7 @@ router = APIRouter(prefix="/v1/artifacts", tags=["artifacts"])
 
 class ExportRequest(BaseModel):
     content: str = Field(min_length=1, max_length=500_000)
-    format: Literal["txt", "md", "docx", "pptx"]
+    format: Literal["txt", "md", "docx", "pptx", "pdf"]
     filename: str = Field(default="ultron-document", max_length=100)
 
 
@@ -70,6 +70,54 @@ def _make_docx(content: str) -> bytes:
     return out.getvalue()
 
 
+def _make_pdf(content: str) -> bytes:
+    """Render a Japanese-capable PDF using ReportLab's built-in CID font."""
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_LEFT
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+        from xml.sax.saxutils import escape
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="PDF export is unavailable") from exc
+
+    font_name = "HeiseiMin-W3"
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(UnicodeCIDFont(font_name))
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle(
+        "UltronBody", parent=styles["BodyText"], fontName=font_name,
+        fontSize=10, leading=16, alignment=TA_LEFT, textColor=colors.HexColor("#222222"),
+        spaceAfter=7,
+    )
+    heading_styles = {
+        1: ParagraphStyle("UltronH1", parent=body, fontSize=20, leading=27, spaceBefore=14, spaceAfter=12),
+        2: ParagraphStyle("UltronH2", parent=body, fontSize=15, leading=21, spaceBefore=12, spaceAfter=8),
+        3: ParagraphStyle("UltronH3", parent=body, fontSize=12, leading=18, spaceBefore=9, spaceAfter=6),
+    }
+    story = []
+    for kind, text in _paragraph_lines(content):
+        if kind == "blank":
+            story.append(Spacer(1, 5))
+            continue
+        safe_text = escape(text).replace("\\n", "<br/>")
+        if kind.startswith("h") and kind[1:].isdigit():
+            story.append(Paragraph(safe_text, heading_styles[int(kind[1])]))
+        elif kind in {"bullet", "number"}:
+            story.append(Paragraph("・ " + safe_text, body))
+        else:
+            story.append(Paragraph(safe_text, body))
+    output = io.BytesIO()
+    SimpleDocTemplate(
+        output, pagesize=A4, rightMargin=48, leftMargin=48,
+        topMargin=48, bottomMargin=48, title="ULTRON Document",
+    ).build(story)
+    return output.getvalue()
+
+
 def _make_pptx(content: str) -> bytes:
     try:
         from pptx import Presentation
@@ -120,9 +168,12 @@ async def export_document(body: ExportRequest):
     elif body.format == "docx":
         data = _make_docx(body.content)
         media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    else:
+    elif body.format == "pptx":
         data = _make_pptx(body.content)
         media_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    else:
+        data = _make_pdf(body.content)
+        media_type = "application/pdf"
     filename = name + "." + body.format
     headers = {"Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename)}
     return StreamingResponse(io.BytesIO(data), media_type=media_type, headers=headers)
