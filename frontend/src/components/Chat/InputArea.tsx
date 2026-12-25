@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search } from 'lucide-react';
+import { Send, Square, Paperclip, Search, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
@@ -82,8 +82,22 @@ function useResearchCorpusSync(enabled: boolean): {
 export function InputArea() {
   const [input, setInput] = useState('');
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [attachedPreviews, setAttachedPreviews] = useState<Record<string, string>>({});
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const urls: string[] = [];
+    const previews: Record<string, string> = {};
+    attachedFiles.forEach((file, index) => {
+      if (file.type.startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        previews[file.name + '-' + index] = url;
+      }
+    });
+    setAttachedPreviews(previews);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [attachedFiles]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -177,25 +191,54 @@ export function InputArea() {
   const sendMessage = useCallback(async () => {
     let content = input.trim();
     let attachmentContext = '';
+    const imageFiles = attachedFiles.filter((file) => file.type.startsWith('image/'));
+    const documentFiles = attachedFiles.filter((file) => !file.type.startsWith('image/'));
     if ((!content && attachedFiles.length === 0) || streamState.isStreaming || uploadingFiles) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
     }
+    if (imageFiles.length > 0 && deepResearch) {
+      toast.error('画像の読み取りは通常チャットで利用してください。Deep Researchをオフにしてください。');
+      return;
+    }
+    const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx', 'pptx', 'xlsx']);
+    const invalid = documentFiles.find((file) => !allowed.has(file.name.split('.').pop()?.toLowerCase() ?? '') || file.size > 10 * 1024 * 1024);
+    const oversizedImage = imageFiles.find((file) => file.size > 10 * 1024 * 1024);
+    const unsupportedImage = imageFiles.find((file) => !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type));
+    if (invalid) {
+      toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX / PPTX / XLSX、各10MBまで）');
+      return;
+    }
+    if (oversizedImage) {
+      toast.error('画像は1枚10MBまでです: ' + oversizedImage.name);
+      return;
+    }
+    if (unsupportedImage) {
+      toast.error('対応画像形式はJPEG / PNG / WebP / GIFです。JPEGなどに変換してから添付してください。');
+      return;
+    }
 
-    if (attachedFiles.length > 0) {
-      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx', 'pptx', 'xlsx']);
-      const invalid = attachedFiles.find((file) => !allowed.has(file.name.split('.').pop()?.toLowerCase() ?? '') || file.size > 10 * 1024 * 1024);
-      if (invalid) {
-        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX / PPTX / XLSX、各10MBまで）');
+    let imageDataUrls: string[] = [];
+    if (imageFiles.length > 0) {
+      try {
+        imageDataUrls = await Promise.all(imageFiles.map((file) => new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('画像を読み込めませんでした'));
+          reader.onerror = () => reject(new Error('画像を読み込めませんでした'));
+          reader.readAsDataURL(file);
+        })));
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : '画像を読み込めませんでした');
         return;
       }
+    }
+
+    if (documentFiles.length > 0) {
       setUploadingFiles(true);
       try {
         const form = new FormData();
-        attachedFiles.forEach((file) => form.append('files', file, file.name));
-        // Chat uses extracted text in this turn; skip the slower persistent
-        // knowledge-base indexing performed by the Data Sources page.
+        documentFiles.forEach((file) => form.append('files', file, file.name));
         form.append('index', 'false');
         const response = await fetch(getBase() + '/v1/connectors/upload/ingest/files', {
           method: 'POST',
@@ -207,20 +250,18 @@ export function InputArea() {
           throw new Error(detail || ('Upload failed: ' + response.status));
         }
         const result = await response.json();
-        const names = attachedFiles.map((file) => file.name).join('、');
+        const names = documentFiles.map((file) => file.name).join('、');
         attachmentContext = result.extracted_text || ('ファイル名: ' + names + '。本文を抽出できませんでした。');
-        content = [
-          content,
-          '添付ファイル: ' + names,
-          '添付資料の本文を読み取って回答してください。',
-        ].filter(Boolean).join('\n\n');
-        setAttachedFiles([]);
+        content = [content, '添付ファイル: ' + names, '添付資料の本文を読み取って回答してください。'].filter(Boolean).join('\n\n');
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'ファイルをアップロードできませんでした');
         return;
       } finally {
         setUploadingFiles(false);
       }
+    }
+    if (imageFiles.length > 0) {
+      content = [content, '添付画像: ' + imageFiles.map((file) => file.name).join('、'), '添付画像を確認して質問に回答してください。'].filter(Boolean).join('\n\n');
     }
     setInput('');
 
@@ -241,9 +282,14 @@ export function InputArea() {
     const currentMessages = useAppStore.getState().messages;
     const apiMessages = currentMessages.map((m) => ({
       role: m.role,
-      content: m.id === userMsg.id && attachmentContext
-        ? m.content + '\n\n添付資料の抽出本文:\n' + attachmentContext
-        : m.content,
+      content: m.id === userMsg.id && imageDataUrls.length > 0
+        ? [
+            { type: 'text', text: [m.content, attachmentContext ? '添付資料の抽出本文:\n' + attachmentContext : ''].filter(Boolean).join('\n\n') },
+            ...imageDataUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
+          ]
+        : m.id === userMsg.id && attachmentContext
+          ? m.content + '\n\n添付資料の抽出本文:\n' + attachmentContext
+          : m.content,
     }));
 
     const assistantMsg: ChatMessage = {
@@ -650,7 +696,7 @@ export function InputArea() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".txt,.md,.csv,.pdf,.docx,.pptx,.xlsx"
+        accept=".txt,.md,.csv,.pdf,.docx,.pptx,.xlsx,image/jpeg,image/png,image/webp,image/gif"
         className="hidden"
         onChange={(event) => {
           const incoming = Array.from(event.target.files ?? []);
@@ -662,7 +708,7 @@ export function InputArea() {
         <div className="mb-2 flex flex-wrap gap-2">
           {attachedFiles.map((file, index) => (
             <div key={file.name + '-' + index} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}>
-              <Paperclip size={12} />
+              {file.type.startsWith('image/') && attachedPreviews[file.name + '-' + index] ? <img src={attachedPreviews[file.name + '-' + index]} alt={file.name} className="h-8 w-8 rounded object-cover" /> : file.type.startsWith('image/') ? <ImageIcon size={14} /> : <Paperclip size={12} />}
               <span className="max-w-[180px] truncate">{file.name}</span>
               <button type="button" onClick={() => setAttachedFiles((current) => current.filter((_, i) => i !== index))} aria-label={file.name + 'を削除'} className="cursor-pointer">×</button>
             </div>
@@ -683,7 +729,7 @@ export function InputArea() {
           disabled={streamState.isStreaming || uploadingFiles || attachedFiles.length >= 3}
           className="shrink-0 rounded-lg p-2 cursor-pointer disabled:opacity-40"
           style={{ color: 'var(--color-text-tertiary)' }}
-          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX / PPTX / XLSX）"
+          title="ファイル・写真を添付（写真はJPEG / PNG / WebP / GIF、各10MBまで）"
           aria-label="ファイルを添付"
         >
           <Paperclip size={17} />
