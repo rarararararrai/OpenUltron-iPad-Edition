@@ -120,8 +120,8 @@ def _extract_text_from_pptx(data: bytes) -> str:
             if getattr(shape, "has_text_frame", False) and shape.text.strip()
         ]
         if parts:
-            slides.append(f"Slide {index}\\n" + "\\n".join(parts))
-    return "\\n\\n".join(slides)
+            slides.append(f"Slide {index}\n" + "\n".join(parts))
+    return "\n\n".join(slides)
 
 
 def _get_store() -> KnowledgeStore:
@@ -201,7 +201,7 @@ async def ingest_files(
         if len(data) > _MAX_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
-                detail=f\"File too large: {filename}. Maximum size is 10 MB per file.\",
+                detail=f"File too large: {filename}. Maximum size is 10 MB per file.",
             )
 
         # Parse content based on extension
@@ -223,7 +223,7 @@ async def ingest_files(
         if not text:
             raise HTTPException(
                 status_code=422,
-                detail=f\"No extractable text found in {filename}. Scanned PDFs and image-only slides need OCR.\",
+                detail=f"No extractable text found in {filename}. Scanned PDFs and image-only slides need OCR.",
             )
 
         doc_id = str(uuid.uuid4())
