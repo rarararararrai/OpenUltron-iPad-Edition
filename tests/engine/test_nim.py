@@ -249,7 +249,7 @@ class TestApiKeyResolution:
 @pytest.mark.parametrize("method", ["stream", "stream_full"])
 async def test_qwen_disables_extended_thinking_by_default(respx_mock, method) -> None:
     """Qwen must emit user-facing content instead of spending the output on hidden reasoning."""
-    body = "\\n".join(
+    body = "\n".join(
         [
             'data: {"choices":[{"delta":{"content":"Visible answer"}}]}',
             "data: [DONE]",
