@@ -1673,6 +1673,23 @@ export function UltronPage() {
 
   const ask = (t: string) => {
     interrupt();
+    // iPadOS Safari can block speech/audio that starts after the AI network wait.
+    // Unlock both playback paths synchronously inside the submit/tap gesture.
+    try {
+      const ctx = ctxRef.current ?? new AudioContext();
+      ctxRef.current = ctx;
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    } catch {
+      /* audio output may be unavailable in a restricted browser context */
+    }
+    try {
+      const unlock = new SpeechSynthesisUtterance('a');
+      unlock.volume = 0;
+      unlock.rate = 10;
+      speechSynthesis.speak(unlock);
+    } catch {
+      /* AudioContext output remains available as the other playback path. */
+    }
     void stopRecorder();
     void respond(t);
   };
