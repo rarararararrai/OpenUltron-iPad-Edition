@@ -21,7 +21,7 @@ router = APIRouter(prefix="/v1/connectors/upload", tags=["upload"])
 # Helpers
 # ---------------------------------------------------------------------------
 
-_ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".pdf", ".docx", ".pptx"}
+_ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".pdf", ".docx", ".pptx", ".xlsx"}
 _MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
@@ -91,7 +91,16 @@ def _extract_text_from_docx(data: bytes) -> str:
         from docx import Document  # type: ignore[import-untyped]
 
         doc = Document(io.BytesIO(data))
-        return "\n\n".join(p.text for p in doc.paragraphs if p.text.strip())
+        parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+        for table_index, table in enumerate(doc.tables, start=1):
+            rows = [
+                " | ".join(cell.text.strip() for cell in row.cells)
+                for row in table.rows
+            ]
+            rows = [row for row in rows if row.replace("|", "").strip()]
+            if rows:
+                parts.append(f"Table {table_index}\n" + "\n".join(rows))
+        return "\n\n".join(parts)
     except ImportError:
         raise HTTPException(
             status_code=500,
@@ -114,14 +123,55 @@ def _extract_text_from_pptx(data: bytes) -> str:
     presentation = Presentation(io.BytesIO(data))
     slides = []
     for index, slide in enumerate(presentation.slides, start=1):
-        parts = [
-            shape.text.strip()
-            for shape in slide.shapes
-            if getattr(shape, "has_text_frame", False) and shape.text.strip()
-        ]
+        parts = []
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False) and shape.text.strip():
+                parts.append(shape.text.strip())
+            if getattr(shape, "has_table", False):
+                rows = [
+                    " | ".join(cell.text.strip() for cell in row.cells)
+                    for row in shape.table.rows
+                ]
+                rows = [row for row in rows if row.replace("|", "").strip()]
+                if rows:
+                    parts.append("\n".join(rows))
         if parts:
             slides.append(f"Slide {index}\n" + "\n".join(parts))
     return "\n\n".join(slides)
+
+
+def _extract_text_from_xlsx(data: bytes) -> str:
+    """Extract visible cell values from every worksheet in an XLSX workbook."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="XLSX parsing requires openpyxl.",
+        ) from exc
+
+    workbook = load_workbook(
+        io.BytesIO(data),
+        read_only=True,
+        data_only=True,
+    )
+    try:
+        sheets = []
+        for worksheet in workbook.worksheets:
+            rows = []
+            for row in worksheet.iter_rows(values_only=True):
+                values = [
+                    str(value).strip()
+                    for value in row
+                    if value is not None and str(value).strip()
+                ]
+                if values:
+                    rows.append(" | ".join(values))
+            if rows:
+                sheets.append(f"Sheet: {worksheet.title}\n" + "\n".join(rows))
+        return "\n\n".join(sheets)
+    finally:
+        workbook.close()
 
 
 def _get_store() -> KnowledgeStore:
@@ -226,6 +276,8 @@ async def ingest_files(
             text = _extract_text_from_docx(data)
         elif ext == ".pptx":
             text = _extract_text_from_pptx(data)
+        elif ext == ".xlsx":
+            text = _extract_text_from_xlsx(data)
         else:
             continue
 
