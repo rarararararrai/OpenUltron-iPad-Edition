@@ -227,7 +227,10 @@ async def ingest_files(
         if not text:
             raise HTTPException(
                 status_code=422,
-                detail=(\n                    f"No extractable text found in {filename}. " \n                    "Scanned PDFs and image-only slides need OCR."\n                ),
+                detail=(
+                    f"No extractable text found in {filename}. "
+                    "Scanned PDFs and image-only slides need OCR."
+                ),
             )
 
         remaining = max_return_chars - extracted_characters
@@ -259,5 +262,8 @@ async def ingest_files(
 
     extracted_text = "\n\n".join(extracted_parts)
     if extracted_characters >= max_return_chars:
-        extracted_text += "\n\n[添付資料の本文は40,000文字で切り詰められています。必要に応じて資料を分割して添付してください。]"
+        extracted_text += (
+            "\n\n[添付資料の本文は40,000文字で切り詰められています。"
+            "必要に応じて資料を分割して添付してください。]"
+        )
     return IngestResponse(chunks_added=total_chunks, extracted_text=extracted_text)
