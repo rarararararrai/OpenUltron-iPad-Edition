@@ -2186,7 +2186,7 @@ class TestEmptyStreamRecovery:
             if frame.startswith("data: ") and frame != "data: [DONE]"
         ]
         streamed_content = "".join(
-            choice.get("delta", {}).get("content", "")
+            choice.get("delta", {}).get("content") or ""
             for frame in frames
             for choice in json.loads(frame).get("choices", [])
         )
