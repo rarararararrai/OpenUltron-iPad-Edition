@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import textwrap
 from typing import Literal
 from urllib.parse import quote
 from xml.sax.saxutils import escape
@@ -181,20 +182,34 @@ def _make_pptx(content: str) -> bytes:
             title, lines = text, []
         elif kind != "blank":
             prefix = "• " if kind in {"bullet", "number"} else ""
-            lines.append(prefix + text)
+            lines.extend(
+                textwrap.wrap(
+                    prefix + text,
+                    width=70,
+                    break_long_words=True,
+                    break_on_hyphens=False,
+                )
+                or [""]
+            )
     if lines or not slides:
         slides.append((title, lines))
 
     for slide_title, slide_lines in slides:
-        slide = presentation.slides.add_slide(presentation.slide_layouts[1])
-        slide.shapes.title.text = slide_title[:180]
-        frame = slide.placeholders[1].text_frame
-        frame.clear()
-        for index, line in enumerate(slide_lines[:12]):
-            paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
-            paragraph.text = line[:500]
-            paragraph.font.name = "Yu Gothic"
-            paragraph.font.size = Pt(20)
+        pages = [
+            slide_lines[index : index + 10]
+            for index in range(0, len(slide_lines), 10)
+        ] or [[]]
+        for page_index, page_lines in enumerate(pages):
+            slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+            suffix = "（続き）" if page_index else ""
+            slide.shapes.title.text = slide_title + suffix
+            frame = slide.placeholders[1].text_frame
+            frame.clear()
+            for index, line in enumerate(page_lines):
+                paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+                paragraph.text = line
+                paragraph.font.name = "Yu Gothic"
+                paragraph.font.size = Pt(20)
 
     output = io.BytesIO()
     presentation.save(output)
