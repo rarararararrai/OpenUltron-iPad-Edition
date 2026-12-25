@@ -9,6 +9,7 @@ import { stripThinkTags } from '../../lib/message-text';
 import { PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 import { listConnectors } from '../../lib/connectors-api';
 import { NeuralOrb } from '../../lib/neuralOrb';
+import { drawSphere, fire, makeMesh } from '../../lib/neuralSphere';
 import { OrbParams, resolveOrbState, type OrbState } from '../../lib/orbStates';
 
 function ChatCore({ mode, label }: { mode: 'idle' | 'thinking' | 'speaking'; label: string }) {
@@ -22,7 +23,10 @@ function ChatCore({ mode, label }: { mode: 'idle' | 'thinking' | 'speaking'; lab
     const canvas = canvasRef.current;
     if (!canvas) return;
     const orb = NeuralOrb.create(canvas);
+    const fallback = orb ? null : canvas.getContext('2d');
+    const mesh = orb ? null : makeMesh();
     const params = new OrbParams();
+    let lastPhase = '';
     let raf = 0;
     let last = 0;
     let state: OrbState = 'idle';
@@ -48,20 +52,16 @@ function ChatCore({ mode, label }: { mode: 'idle' | 'thinking' | 'speaking'; lab
           t: now / 1000, dt, params: params.step(state, dt), stateAge: (now - stateSince) / 1000,
           amp: 0, listen: 0, sinceWake: Infinity, sinceDone: Infinity, accent: '#ff2a1f',
         });
-      } else {
-        // WebGL2 is required for the full voice-mode renderer; retain a quiet
-        // fallback surface rather than substituting a different animated orb.
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, width, height);
-          const g = ctx.createRadialGradient(width / 2, height / 2, 2, width / 2, height / 2, width * 0.46);
-          g.addColorStop(0, 'rgba(255,170,90,.9)');
-          g.addColorStop(.28, 'rgba(255,45,30,.72)');
-          g.addColorStop(1, 'rgba(90,0,12,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, width, height);
+      } else if (fallback && mesh) {
+        fallback.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fallback.clearRect(0, 0, width, height);
+        if (phase !== lastPhase) {
+          fire(mesh, phase === 'thinking' ? 14 : 2, 6);
+          lastPhase = phase;
         }
+        const rate = phase === 'thinking' ? 0.45 : 0.012;
+        if (Math.random() < rate) fire(mesh, 1, 4);
+        drawSphere(fallback, mesh, width / 2, Math.min(width, height) * 0.26, now, 0, '#ff2a1f');
       }
     };
     raf = requestAnimationFrame(frame);
