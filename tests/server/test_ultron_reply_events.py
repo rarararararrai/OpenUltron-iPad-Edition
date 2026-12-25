@@ -98,10 +98,12 @@ class _FakeStreamResponse:
 
 def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None:
     calls = 0
+    payloads = []
 
-    def fake_stream(*_args, **_kwargs):
+    def fake_stream(*_args, **kwargs):
         nonlocal calls
         calls += 1
+        payloads.append(kwargs["json"])
         if calls == 1:
             return _FakeStreamResponse(['data: [DONE]'])
         return _FakeStreamResponse(
@@ -112,12 +114,12 @@ def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None
         )
 
     monkeypatch.setattr(brain, "_endpoint", lambda _model: (
-        "https://provider.test/v1/chat/completions", {}, "test-model"
+        "https://provider.test/v1/chat/completions", {}, "qwen/qwen4-35b-a3b"
     ))
     monkeypatch.setattr(brain, "_skip_dead_omniroute", lambda *_args: False)
     monkeypatch.setattr(brain.httpx, "stream", fake_stream)
 
-    stream = brain._chat_stream(MSGS, model="test-model")
+    stream = brain._chat_stream(MSGS, model="qwen/qwen4-35b-a3b")
     chunks = []
     while True:
         try:
@@ -127,6 +129,10 @@ def test_chat_stream_retries_empty_provider_response(brain, monkeypatch) -> None
             break
 
     assert calls == 2
+    assert all(
+        payload["chat_template_kwargs"] == {"enable_thinking": False}
+        for payload in payloads
+    )
     assert "".join(chunks) == "Recovered answer"
     assert result["content"] == "Recovered answer"
 
