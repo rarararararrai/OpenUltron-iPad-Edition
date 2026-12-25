@@ -947,9 +947,7 @@ async def _handle_stream_tools(
                 content_chunk = ChatCompletionChunk(
                     id=chunk_id,
                     model=model,
-                    choices=[
-                        StreamChoice(delta=DeltaMessage(content=chunk.content))
-                    ],
+                    choices=[StreamChoice(delta=DeltaMessage(content=chunk.content))],
                 )
                 yield f"data: {content_chunk.model_dump_json()}\n\n"
             if chunk.tool_calls:
@@ -1110,7 +1108,7 @@ async def _handle_stream(
                             )
                         ],
                     )
-                    yield f"data: {chunk.model_dump_json()}\\n\\n"
+                    yield f"data: {chunk.model_dump_json()}\n\n"
 
                 if attempt_content:
                     stream_error = None
@@ -1151,19 +1149,20 @@ async def _handle_stream(
                     StreamChoice(
                         delta=DeltaMessage(
                             content=(
-                                "\\n\\nULTRON could not get a response from "
+                                "\n\nULTRON could not get a response from "
                                 "the selected model. "
                                 "The connection was retried once. Please try "
                                 "again or select "
-                                "another available model."
+                                "another available model. "
+                                f"Details: {str(stream_error)[:240]}"
                             ),
                         ),
                         finish_reason="stop",
                     )
                 ],
             )
-            yield f"data: {error_chunk.model_dump_json()}\\n\\n"
-            yield "data: [DONE]\\n\\n"
+            yield f"data: {error_chunk.model_dump_json()}\n\n"
+            yield "data: [DONE]\n\n"
             return
 
         # Record a trace for the completed stream (best-effort; never breaks
