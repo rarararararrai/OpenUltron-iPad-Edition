@@ -40,6 +40,7 @@ def test_generate_preserves_tools_on_unsupported_request(respx_mock) -> None:
     assert payload["tool_choice"] == "auto"
     engine.close()
 
+
 @pytest.mark.asyncio
 async def test_stream_uses_async_http_and_sends_auth(respx_mock, monkeypatch) -> None:
     monkeypatch.setenv("NIM_API_KEY", "secret-token")
@@ -242,6 +243,7 @@ class TestApiKeyResolution:
         finally:
             engine.close()
 
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["stream", "stream_full"])
 async def test_qwen_disables_extended_thinking_by_default(respx_mock, method) -> None:
@@ -270,4 +272,3 @@ async def test_qwen_disables_extended_thinking_by_default(respx_mock, method) ->
             assert chunks[0].content == "Visible answer"
     finally:
         engine.close()
-
