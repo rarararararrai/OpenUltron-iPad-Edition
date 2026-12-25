@@ -112,7 +112,7 @@ function CopyMessageButton({ content }: { content: string }) {
 }
 
 function DownloadDocumentButtons({ content }: { content: string }) {
-  const download = async (format: 'md' | 'txt' | 'docx' | 'pptx') => {
+  const download = async (format: 'md' | 'txt' | 'docx' | 'pptx' | 'pdf') => {
     try {
       const response = await fetch(getBase() + '/v1/artifacts/export', {
         method: 'POST',
@@ -140,7 +140,7 @@ function DownloadDocumentButtons({ content }: { content: string }) {
   return (
     <div className="flex items-center gap-1">
       <Download size={14} style={{ color: 'var(--color-text-tertiary)' }} />
-      {(['md', 'docx', 'pptx'] as const).map((format) => (
+      {(['md', 'docx', 'pptx', 'pdf'] as const).map((format) => (
         <button
           key={format}
           type="button"
