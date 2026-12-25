@@ -21,7 +21,7 @@ class ExportRequest(BaseModel):
 
 
 def _safe_filename(value: str) -> str:
-    value = re.sub(r"[^\\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE).strip(".-")
+    value = re.sub(r"[^\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE).strip(".-")
     return (value or "ultron-document")[:80]
 
 
@@ -38,8 +38,8 @@ def _paragraph_lines(content: str):
             yield ("h1", stripped[2:])
         elif stripped.startswith(("- ", "* ")):
             yield ("bullet", stripped[2:])
-        elif re.match(r"^\\d+[.)]\\s+", stripped):
-            yield ("number", re.sub(r"^\\d+[.)]\\s+", "", stripped))
+        elif re.match(r"^\d+[.)]\s+", stripped):
+            yield ("number", re.sub(r"^\d+[.)]\s+", "", stripped))
         else:
             yield ("paragraph", stripped)
 
