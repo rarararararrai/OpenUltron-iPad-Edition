@@ -166,6 +166,8 @@ async def test_non_gateway_status_is_preserved(respx_mock, status, method) -> No
         assert route.call_count == 1
     finally:
         engine.close()
+
+
 def test_cloud_health_uses_configured_key_without_network_probe(
     monkeypatch, respx_mock
 ) -> None:
