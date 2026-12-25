@@ -81,6 +81,9 @@ function useResearchCorpusSync(enabled: boolean): {
 
 export function InputArea() {
   const [input, setInput] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -172,13 +175,44 @@ export function InputArea() {
   }, [resetStream]);
 
   const sendMessage = useCallback(async () => {
-    const content = input.trim();
-    if (!content || streamState.isStreaming) return;
+    let content = input.trim();
+    if ((!content && attachedFiles.length === 0) || streamState.isStreaming || uploadingFiles) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
     }
 
+    if (attachedFiles.length > 0) {
+      const allowed = new Set(['txt', 'md', 'csv', 'pdf', 'docx']);
+      const invalid = attachedFiles.find((file) => !allowed.has(file.name.split('.').pop()?.toLowerCase() ?? '') || file.size > 10 * 1024 * 1024);
+      if (invalid) {
+        toast.error('添付できないファイルです: ' + invalid.name + '（TXT / MD / CSV / PDF / DOCX、各10MBまで）');
+        return;
+      }
+      setUploadingFiles(true);
+      try {
+        const form = new FormData();
+        attachedFiles.forEach((file) => form.append('files', file, file.name));
+        const response = await fetch(getBase() + '/v1/connectors/upload/ingest/files', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: form,
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          throw new Error(detail || ('Upload failed: ' + response.status));
+        }
+        const result = await response.json();
+        const names = attachedFiles.map((file) => file.name).join('、');
+        content = [content, '添付ファイル「' + names + '」を知識ベースに登録しました（' + (result.chunks_added ?? 0) + 'チャンク）。登録資料を参照して回答してください。資料を参照できない場合は、その旨を明示してください。'].filter(Boolean).join('\n\n');
+        setAttachedFiles([]);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'ファイルをアップロードできませんでした');
+        return;
+      } finally {
+        setUploadingFiles(false);
+      }
+    }
     setInput('');
 
     let convId = activeId;
@@ -550,6 +584,8 @@ export function InputArea() {
     setStreamState,
     resetStream,
     deepResearch,
+    attachedFiles,
+    uploadingFiles,
     temperature,
     maxTokens,
   ]);
@@ -595,6 +631,29 @@ export function InputArea() {
           </div>
         )}
       </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".txt,.md,.csv,.pdf,.docx"
+        className="hidden"
+        onChange={(event) => {
+          const incoming = Array.from(event.target.files ?? []);
+          setAttachedFiles((current) => [...current, ...incoming].slice(0, 3));
+          event.currentTarget.value = '';
+        }}
+      />
+      {attachedFiles.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {attachedFiles.map((file, index) => (
+            <div key={file.name + '-' + index} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}>
+              <Paperclip size={12} />
+              <span className="max-w-[180px] truncate">{file.name}</span>
+              <button type="button" onClick={() => setAttachedFiles((current) => current.filter((_, i) => i !== index))} aria-label={file.name + 'を削除'} className="cursor-pointer">×</button>
+            </div>
+          ))}
+        </div>
+      )}
       <div
         className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
         style={{
@@ -603,6 +662,17 @@ export function InputArea() {
           boxShadow: 'var(--shadow-sm)',
         }}
       >
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={streamState.isStreaming || uploadingFiles || attachedFiles.length >= 3}
+          className="shrink-0 rounded-lg p-2 cursor-pointer disabled:opacity-40"
+          style={{ color: 'var(--color-text-tertiary)' }}
+          title="ファイルを添付（TXT / MD / CSV / PDF / DOCX）"
+          aria-label="ファイルを添付"
+        >
+          <Paperclip size={17} />
+        </button>
         <textarea
           ref={textareaRef}
           value={input}
@@ -633,7 +703,7 @@ export function InputArea() {
             />
             <button
               onClick={sendMessage}
-              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
+              disabled={streamState.isStreaming || (!input.trim() && attachedFiles.length === 0) || modelLoading || !selectedModel || uploadingFiles}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
@@ -641,13 +711,14 @@ export function InputArea() {
                 color: input.trim() ? 'white' : 'var(--color-text-tertiary)',
               }}
             >
-              <Send size={16} />
+              {uploadingFiles ? <span className="text-[10px]">UP</span> : <Send size={16} />}
             </button>
           </div>
         )}
       </div>
       <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
         <span>
+          {uploadingFiles ? 'ファイルをアップロード中…' : '最大3ファイル・各10MBまで · '}
           <kbd className="font-mono">Enter</kbd> to send &middot;{' '}
           <kbd className="font-mono">Shift+Enter</kbd> for new line
         </span>
