@@ -114,10 +114,10 @@ function CopyMessageButton({ content }: { content: string }) {
 function DownloadDocumentButtons({ content }: { content: string }) {
   const download = async (format: 'md' | 'txt' | 'docx' | 'pptx' | 'pdf') => {
     try {
-      const title = content.match(/^#\\s+(.+)$/m)?.[1]?.trim() || 'ultron-document';
+      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() || 'ultron-document';
       const filename = title
-        .replace(/[\\\\/:*?"<>|]+/g, '-')
-        .replace(/\\s+/g, '-')
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .replace(/\s+/g, '-')
         .slice(0, 80) || 'ultron-document';
       const response = await fetch(getBase() + '/v1/artifacts/export', {
         method: 'POST',
