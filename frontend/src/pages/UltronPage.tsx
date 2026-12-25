@@ -256,10 +256,12 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   if (signal.aborted) relayAbort();
   else signal.addEventListener('abort', relayAbort, { once: true });
   let timedOut = false;
+  // NVIDIA may need a longer cold-start window before its first SSE chunk.
   let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
   const resetTimer = () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
+    // Once streaming begins, a 25-second silent gap is treated as stalled.
+    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 25_000);
   };
   try {
     const res = await fetch(url, {
