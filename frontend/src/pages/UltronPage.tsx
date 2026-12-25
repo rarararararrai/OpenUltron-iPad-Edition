@@ -890,7 +890,12 @@ export function UltronPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = window as any;
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SR) return false;
+    if (!SR) {
+      // Safari/iPadOS has no Web Speech API: this session is using server Whisper.
+      setSettings((current) => current.ears === 'whisper' ? current : { ...current, ears: 'whisper' });
+      settingsRef.current = { ...settingsRef.current, ears: 'whisper' };
+      return false;
+    }
     const r = new SR();
     r.lang = settingsRef.current.lang;
     r.interimResults = true;
@@ -993,6 +998,8 @@ export function UltronPage() {
       r.start();
     } catch (e) {
       console.warn('[ultron] speech recognition failed to start:', e);
+      setSettings((current) => current.ears === 'whisper' ? current : { ...current, ears: 'whisper' });
+      settingsRef.current = { ...settingsRef.current, ears: 'whisper' };
       return false;
     }
     recogRef.current = r;
