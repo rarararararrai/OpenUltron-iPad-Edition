@@ -2148,6 +2148,7 @@ class TestConfiguredModelOrdering:
         assert "not-installed" not in returned
         assert returned == self._MODELS
 
+
 class TestEmptyStreamRecovery:
     def test_retries_once_when_engine_stream_ends_without_tokens(self):
         engine = _make_engine()
@@ -2210,7 +2211,6 @@ class TestEmptyStreamRecovery:
         assert calls == 2
         assert "could not get a response" in response.text
         assert response.text.rstrip().endswith("data: [DONE]")
-
 
 
 class TestToolStreamEmptyRecovery:
