@@ -877,7 +877,7 @@ async def _handle_stream_tools(
             model=model,
             choices=[StreamChoice(delta=DeltaMessage(role="assistant"))],
         )
-        yield f"data: {first_chunk.model_dump_json()}\\n\\n"
+        yield f"data: {first_chunk.model_dump_json()}\n\n"
 
         stream_chunks = []
         stream_error = None
@@ -935,8 +935,8 @@ async def _handle_stream_tools(
                     )
                 ],
             )
-            yield f"data: {error_chunk.model_dump_json()}\\n\\n"
-            yield "data: [DONE]\\n\\n"
+            yield f"data: {error_chunk.model_dump_json()}\n\n"
+            yield "data: [DONE]\n\n"
             return
 
         finish_reason = "stop"
@@ -950,7 +950,7 @@ async def _handle_stream_tools(
                         StreamChoice(delta=DeltaMessage(content=chunk.content))
                     ],
                 )
-                yield f"data: {content_chunk.model_dump_json()}\\n\\n"
+                yield f"data: {content_chunk.model_dump_json()}\n\n"
             if chunk.tool_calls:
                 tool_chunk = ChatCompletionChunk(
                     id=chunk_id,
@@ -959,7 +959,7 @@ async def _handle_stream_tools(
                         StreamChoice(delta=DeltaMessage(tool_calls=chunk.tool_calls))
                     ],
                 )
-                yield f"data: {tool_chunk.model_dump_json()}\\n\\n"
+                yield f"data: {tool_chunk.model_dump_json()}\n\n"
             if chunk.finish_reason:
                 finish_reason = chunk.finish_reason
 
@@ -975,7 +975,7 @@ async def _handle_stream_tools(
         finish_dict["telemetry"]["engine"] = telemetry_engine
         if complexity_info is not None:
             finish_dict["complexity"] = complexity_info.model_dump()
-        yield f"data: {_json.dumps(finish_dict)}\\n\\n"
+        yield f"data: {_json.dumps(finish_dict)}\n\n"
 
         if full_content:
             _record_completed_exchange(
@@ -985,7 +985,7 @@ async def _handle_stream_tools(
                 bus=bus,
                 source="server.chat.stream",
             )
-        yield "data: [DONE]\\n\\n"
+        yield "data: [DONE]\n\n"
 
     return StreamingResponse(
         generate(),
