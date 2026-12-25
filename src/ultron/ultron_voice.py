@@ -43,6 +43,15 @@ def is_japanese(text: str) -> bool:
     return bool(re.search(r"[ぁ-んァ-ヶ一-龯]", text))
 
 
+def select_voice(text: str, voice: str | None = None) -> str:
+    """Choose a neural TTS voice that can pronounce the reply language."""
+    if is_hindi(text):
+        return HINDI_VOICE
+    if is_japanese(text):
+        return JAPANESE_VOICE
+    return voice or VOICE
+
+
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
     from scipy.signal import butter, lfilter
@@ -92,13 +101,7 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            (
-                HINDI_VOICE
-                if is_hindi(text)
-                else JAPANESE_VOICE
-                if is_japanese(text)
-                else voice or VOICE
-            ),
+            select_voice(text, voice),
             rate=RATE,
             pitch=PITCH,
         ).stream():
