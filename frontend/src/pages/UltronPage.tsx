@@ -256,10 +256,10 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   if (signal.aborted) relayAbort();
   else signal.addEventListener('abort', relayAbort, { once: true });
   let timedOut = false;
-  let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+  let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
   const resetTimer = () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
   };
   try {
     const res = await fetch(url, {
@@ -295,7 +295,7 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
       }
     }
   } catch (error) {
-    if (timedOut && !signal.aborted) throw new Error('ストリーミング応答が20秒以内に開始しませんでした');
+    if (timedOut && !signal.aborted) throw new Error('ストリーミング応答が50秒以内に開始しませんでした');
     throw error;
   } finally {
     window.clearTimeout(timer);
@@ -310,7 +310,7 @@ async function completeOnce(url: string, body: object, signal: AbortSignal, head
   if (signal.aborted) relayAbort();
   else signal.addEventListener('abort', relayAbort, { once: true });
   let timedOut = false;
-  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 35_000);
+  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -330,7 +330,7 @@ async function completeOnce(url: string, body: object, signal: AbortSignal, head
     if (!answer.trim()) throw new Error('AI returned an empty completion');
     return answer;
   } catch (error) {
-    if (timedOut && !signal.aborted) throw new Error('通常回答も35秒以内に完了しませんでした');
+    if (timedOut && !signal.aborted) throw new Error('通常回答も50秒以内に完了しませんでした');
     throw error;
   } finally {
     window.clearTimeout(timer);
