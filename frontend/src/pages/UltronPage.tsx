@@ -1213,8 +1213,16 @@ export function UltronPage() {
           const blob = await audio;
           if (runId !== runIdRef.current) return;
           if (phaseRef.current !== 'speaking') go('speaking');
-          if (engine !== 'browser' && blob) await playKokoro(blob, runId);
-          else await playBrowser(clean, runId);
+          if (engine !== 'browser' && blob) {
+            try {
+              await playKokoro(blob, runId);
+            } catch (error) {
+              console.warn('[ultron] remote TTS playback failed; using browser voice:', error);
+              if (runId === runIdRef.current) await playBrowser(clean, runId);
+            }
+          } else {
+            await playBrowser(clean, runId);
+          }
         });
       };
 
@@ -2386,8 +2394,8 @@ export function UltronPage() {
         <button type="button" className="jv-icon jv-toolbtn" onClick={() => setToolMenu((o) => !o)} aria-label="Tools" aria-expanded={toolsOpen}>
           <LayoutGrid size={18} />
         </button>
-        <button type="button" className="jv-icon jv-attachbtn" onClick={() => fileInputRef.current?.click()} aria-label="ファイルを添付" title="ファイルを添付（最大3件・各10MB）" disabled={uploadingAttachments || attachedFiles.length >= 3}>
-          <Paperclip size={18} />
+        <button type="button" className="jv-icon jv-attachbtn" style={{ display: 'inline-flex', visibility: 'visible', opacity: 1, flex: '0 0 48px', width: 48, minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 5, border: '1px solid rgba(255,42,31,.55)', borderRadius: 12, color: '#f5e7e6', background: 'rgba(25,5,6,.96)', padding: 0 }} onClick={() => fileInputRef.current?.click()} aria-label="ファイルを添付" title="ファイルを添付（最大3件・各10MB）" disabled={uploadingAttachments || attachedFiles.length >= 3}>
+          <Paperclip size={20} />
         </button>
         {toolsOpen && (
           <div className="jv-tools" role="group" aria-label="Tools">
