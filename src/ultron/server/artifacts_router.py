@@ -6,6 +6,7 @@ import io
 import re
 from typing import Literal
 from urllib.parse import quote
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -21,7 +22,9 @@ class ExportRequest(BaseModel):
 
 
 def _safe_filename(value: str) -> str:
-    value = re.sub(r"[^\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE).strip(".-")
+    value = re.sub(
+        r"[^\wぁ-んァ-ヶ一-龠.-]+", "-", value, flags=re.UNICODE
+    ).strip(".-")
     return (value or "ultron-document")[:80]
 
 
@@ -45,11 +48,15 @@ def _paragraph_lines(content: str):
 
 
 def _make_docx(content: str) -> bytes:
+    """Create a Word document from basic Markdown structure."""
     try:
         from docx import Document
         from docx.shared import Pt
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="DOCX export is unavailable") from exc
+        raise HTTPException(
+            status_code=503, detail="DOCX export is unavailable"
+        ) from exc
+
     doc = Document()
     normal = doc.styles["Normal"]
     normal.font.name = "Yu Gothic"
@@ -65,9 +72,9 @@ def _make_docx(content: str) -> bytes:
             doc.add_paragraph(text, style="List Number")
         else:
             doc.add_paragraph(text)
-    out = io.BytesIO()
-    doc.save(out)
-    return out.getvalue()
+    output = io.BytesIO()
+    doc.save(output)
+    return output.getvalue()
 
 
 def _make_pdf(content: str) -> bytes:
@@ -80,100 +87,147 @@ def _make_pdf(content: str) -> bytes:
         from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfbase.cidfonts import UnicodeCIDFont
         from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
-        from xml.sax.saxutils import escape
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="PDF export is unavailable") from exc
+        raise HTTPException(
+            status_code=503, detail="PDF export is unavailable"
+        ) from exc
 
     font_name = "HeiseiMin-W3"
     if font_name not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(UnicodeCIDFont(font_name))
     styles = getSampleStyleSheet()
     body = ParagraphStyle(
-        "UltronBody", parent=styles["BodyText"], fontName=font_name,
-        fontSize=10, leading=16, alignment=TA_LEFT, textColor=colors.HexColor("#222222"),
+        "UltronBody",
+        parent=styles["BodyText"],
+        fontName=font_name,
+        fontSize=10,
+        leading=16,
+        alignment=TA_LEFT,
+        textColor=colors.HexColor("#222222"),
         spaceAfter=7,
     )
     heading_styles = {
-        1: ParagraphStyle("UltronH1", parent=body, fontSize=20, leading=27, spaceBefore=14, spaceAfter=12),
-        2: ParagraphStyle("UltronH2", parent=body, fontSize=15, leading=21, spaceBefore=12, spaceAfter=8),
-        3: ParagraphStyle("UltronH3", parent=body, fontSize=12, leading=18, spaceBefore=9, spaceAfter=6),
+        1: ParagraphStyle(
+            "UltronH1",
+            parent=body,
+            fontSize=20,
+            leading=27,
+            spaceBefore=14,
+            spaceAfter=12,
+        ),
+        2: ParagraphStyle(
+            "UltronH2",
+            parent=body,
+            fontSize=15,
+            leading=21,
+            spaceBefore=12,
+            spaceAfter=8,
+        ),
+        3: ParagraphStyle(
+            "UltronH3",
+            parent=body,
+            fontSize=12,
+            leading=18,
+            spaceBefore=9,
+            spaceAfter=6,
+        ),
     }
     story = []
     for kind, text in _paragraph_lines(content):
         if kind == "blank":
             story.append(Spacer(1, 5))
             continue
-        safe_text = escape(text).replace("\\n", "<br/>")
+        safe_text = escape(text)
         if kind.startswith("h") and kind[1:].isdigit():
             story.append(Paragraph(safe_text, heading_styles[int(kind[1])]))
         elif kind in {"bullet", "number"}:
             story.append(Paragraph("・ " + safe_text, body))
         else:
             story.append(Paragraph(safe_text, body))
+
     output = io.BytesIO()
     SimpleDocTemplate(
-        output, pagesize=A4, rightMargin=48, leftMargin=48,
-        topMargin=48, bottomMargin=48, title="ULTRON Document",
+        output,
+        pagesize=A4,
+        rightMargin=48,
+        leftMargin=48,
+        topMargin=48,
+        bottomMargin=48,
+        title="ULTRON Document",
     ).build(story)
     return output.getvalue()
 
 
 def _make_pptx(content: str) -> bytes:
+    """Create a PowerPoint presentation with headings as slide breaks."""
     try:
         from pptx import Presentation
         from pptx.util import Inches, Pt
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="PowerPoint export is unavailable") from exc
-    prs = Presentation()
-    prs.slide_width = Inches(13.333)
-    prs.slide_height = Inches(7.5)
-    chunks: list[tuple[str, list[str]]] = []
+        raise HTTPException(
+            status_code=503, detail="PowerPoint export is unavailable"
+        ) from exc
+
+    presentation = Presentation()
+    presentation.slide_width = Inches(13.333)
+    presentation.slide_height = Inches(7.5)
+    slides: list[tuple[str, list[str]]] = []
     title = "ULTRON 資料"
-    bullets: list[str] = []
+    lines: list[str] = []
     for kind, text in _paragraph_lines(content):
-        if kind == "h1":
-            if bullets:
-                chunks.append((title, bullets))
-            title, bullets = text, []
-        elif kind == "h2":
-            if bullets:
-                chunks.append((title, bullets))
-            title, bullets = text, []
+        if kind in {"h1", "h2"}:
+            if lines:
+                slides.append((title, lines))
+            title, lines = text, []
         elif kind != "blank":
-            bullets.append(("• " if kind in {"bullet", "number"} else "") + text)
-    if bullets or not chunks:
-        chunks.append((title, bullets))
-    for slide_title, lines in chunks:
-        slide = prs.slides.add_slide(prs.slide_layouts[1])
+            prefix = "• " if kind in {"bullet", "number"} else ""
+            lines.append(prefix + text)
+    if lines or not slides:
+        slides.append((title, lines))
+
+    for slide_title, slide_lines in slides:
+        slide = presentation.slides.add_slide(presentation.slide_layouts[1])
         slide.shapes.title.text = slide_title[:180]
         frame = slide.placeholders[1].text_frame
         frame.clear()
-        for index, line in enumerate(lines[:12]):
+        for index, line in enumerate(slide_lines[:12]):
             paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
             paragraph.text = line[:500]
             paragraph.font.name = "Yu Gothic"
             paragraph.font.size = Pt(20)
-    out = io.BytesIO()
-    prs.save(out)
-    return out.getvalue()
+
+    output = io.BytesIO()
+    presentation.save(output)
+    return output.getvalue()
 
 
 @router.post("/export")
 async def export_document(body: ExportRequest):
-    """Create a downloadable TXT, Markdown, Word, or PowerPoint document."""
+    """Create a downloadable TXT, Markdown, Word, PowerPoint, or PDF file."""
     name = _safe_filename(body.filename)
     if body.format in {"txt", "md"}:
         data = body.content.encode("utf-8")
-        media_type = "text/plain; charset=utf-8" if body.format == "txt" else "text/markdown; charset=utf-8"
+        media_type = (
+            "text/plain; charset=utf-8"
+            if body.format == "txt"
+            else "text/markdown; charset=utf-8"
+        )
     elif body.format == "docx":
         data = _make_docx(body.content)
-        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
     elif body.format == "pptx":
         data = _make_pptx(body.content)
-        media_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
     else:
         data = _make_pdf(body.content)
         media_type = "application/pdf"
+
     filename = name + "." + body.format
-    headers = {"Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename)}
+    headers = {
+        "Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename)
+    }
     return StreamingResponse(io.BytesIO(data), media_type=media_type, headers=headers)
