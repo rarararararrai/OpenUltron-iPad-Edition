@@ -284,8 +284,8 @@ export function InputArea() {
       role: m.role,
       content: m.id === userMsg.id && imageDataUrls.length > 0
         ? [
-            { type: 'text', text: [m.content, attachmentContext ? '添付資料の抽出本文:\n' + attachmentContext : ''].filter(Boolean).join('\n\n') },
-            ...imageDataUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
+            { type: 'text' as const, text: [m.content, attachmentContext ? '添付資料の抽出本文:\n' + attachmentContext : ''].filter(Boolean).join('\n\n') },
+            ...imageDataUrls.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
           ]
         : m.id === userMsg.id && attachmentContext
           ? m.content + '\n\n添付資料の抽出本文:\n' + attachmentContext
