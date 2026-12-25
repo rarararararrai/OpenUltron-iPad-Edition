@@ -193,10 +193,7 @@ def _make_pptx(content: str) -> bytes:
         slides.append((title, lines))
 
     for slide_title, slide_lines in slides:
-        pages = [
-            slide_lines[index : index + 10]
-            for index in range(0, len(slide_lines), 10)
-        ] or [[]]
+        pages = [slide_lines[index : index + 10] for index in range(0, len(slide_lines), 10)] or [[]]
         for page_index, page_lines in enumerate(pages):
             slide = presentation.slides.add_slide(presentation.slide_layouts[1])
             suffix = "（続き）" if page_index else ""
