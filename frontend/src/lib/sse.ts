@@ -64,7 +64,7 @@ export async function* streamChat(
         currentEvent = undefined;
         return null;
       }
-      const data = dataLines.join('\\n');
+      const data = dataLines.join('\n');
       const event = currentEvent;
       dataLines = [];
       currentEvent = undefined;
@@ -93,7 +93,7 @@ export async function* streamChat(
 
         // Normalize CRLF and parse complete SSE lines without dropping a
         // final event when Safari splits a network chunk at an arbitrary byte.
-        const lines = buffer.split(/\\r?\\n/);
+        const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? '';
         for (const line of lines) {
           if (line === '') {
