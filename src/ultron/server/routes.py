@@ -904,7 +904,8 @@ async def _handle_stream_tools(
 
             if attempt == 0:
                 logging.getLogger("ultron.server").warning(
-                    "Empty or failed tool stream from %s for model %s; retrying once: %s",
+                    "Empty or failed tool stream from %s for model %s; "
+                    "retrying once: %s",
                     telemetry_engine,
                     model,
                     stream_error,
@@ -1075,7 +1076,9 @@ async def _handle_stream(
                         _inner = getattr(engine, "_inner", engine)
                         if isinstance(_inner, MultiEngine):
                             _routed = _inner._engine_for(model)
-                            if _routed is not None and getattr(_routed, "is_cloud", False):
+                            if _routed is not None and getattr(
+                                _routed, "is_cloud", False
+                            ):
                                 _use_local_fallback = True
                     except Exception:
                         pass
@@ -1128,7 +1131,8 @@ async def _handle_stream(
                 if full_content or attempt == 1:
                     break
                 logging.getLogger("ultron.server").warning(
-                    "Chat stream failed before yielding content for model %s; retrying once: %s",
+                    "Chat stream failed before yielding content for model %s; "
+                    "retrying once: %s",
                     model,
                     exc,
                 )
@@ -1147,8 +1151,10 @@ async def _handle_stream(
                     StreamChoice(
                         delta=DeltaMessage(
                             content=(
-                                "\\n\\nULTRON could not get a response from the selected model. "
-                                "The connection was retried once. Please try again or select "
+                                "\\n\\nULTRON could not get a response from "
+                                "the selected model. "
+                                "The connection was retried once. Please try "
+                                "again or select "
                                 "another available model."
                             ),
                         ),
