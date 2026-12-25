@@ -655,6 +655,32 @@ class TestChatCompletions:
         assert finish["telemetry"]["engine"] == "ollama"
         routed_cloud.stream.assert_not_called()
 
+    def test_streaming_agent_empty_answer_falls_back_to_engine(self):
+        engine = _make_engine(content="direct engine fallback")
+        agent = _make_agent(content="")
+        app = create_app(engine, "test-model", agent=agent, config=_test_config())
+        response = TestClient(app).post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "Explain this"}],
+                "stream": True,
+            },
+        )
+
+        assert response.status_code == 200
+        content = ""
+        for line in response.text.splitlines():
+            if not line.startswith("data:") or "[DONE]" in line:
+                continue
+            data = json.loads(line[5:].strip())
+            delta = data.get("choices", [{}])[0].get("delta", {})
+            content += delta.get("content") or ""
+
+        assert content == "direct engine fallback"
+        assert agent.run.called
+        assert engine.generate.called
+
     def test_streaming_without_client_tools_uses_configured_agent(self):
         """Server-side tools remain available to streaming web clients (#735)."""
         from ultron.agents.orchestrator import OrchestratorAgent
