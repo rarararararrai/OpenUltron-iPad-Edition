@@ -965,9 +965,7 @@ async def _handle_stream_tools(
         finish_data = ChatCompletionChunk(
             id=chunk_id,
             model=model,
-            choices=[
-                StreamChoice(delta=DeltaMessage(), finish_reason=finish_reason)
-            ],
+            choices=[StreamChoice(delta=DeltaMessage(), finish_reason=finish_reason)],
         )
         finish_dict = _json.loads(finish_data.model_dump_json())
         finish_dict.setdefault("telemetry", {})
