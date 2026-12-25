@@ -1025,67 +1025,93 @@ async def _handle_stream(
         )
         yield f"data: {first_chunk.model_dump_json()}\n\n"
 
-        try:
-            # Cloud models → direct cloud API (reads keys from disk).
-            # Local models → engine.stream() first so mock engines work in
-            # tests.  Fall back to stream_local() only when the engine would
-            # mis-route the request to a cloud backend (MultiEngine routing
-            # confusion), which is detected by checking the routed engine's
-            # is_cloud attribute.
-            if use_cloud:
-                token_iter = stream_cloud(
-                    model, messages, req.temperature, req.max_tokens
-                )
-            else:
-                # Use engine.stream() by default (preserves mock-engine
-                # compatibility in tests).  Only fall back to stream_local()
-                # when a real MultiEngine would mis-route the local model to a
-                # cloud backend — detected via isinstance so mocks are not
-                # accidentally matched.
-                _use_local_fallback = False
-                try:
-                    from ultron.engine.multi import MultiEngine
-
-                    _inner = getattr(engine, "_inner", engine)
-                    if isinstance(_inner, MultiEngine):
-                        _routed = _inner._engine_for(model)
-                        if _routed is not None and getattr(_routed, "is_cloud", False):
-                            _use_local_fallback = True
-                except Exception:
-                    pass
-                if _use_local_fallback:
-                    actual_telemetry_engine = "ollama"
-                    token_iter = stream_local(
+        # A provider can occasionally close a successful HTTP stream without
+        # yielding a single token. Treat that as a transient upstream failure,
+        # not as a successful empty assistant response. Retry once only while
+        # no content has been emitted (this route has no tool side effects).
+        stream_error = None
+        for attempt in range(2):
+            try:
+                # Cloud models → direct cloud API (reads keys from disk).
+                if use_cloud:
+                    token_iter = stream_cloud(
                         model, messages, req.temperature, req.max_tokens
                     )
                 else:
-                    token_iter = engine.stream(
-                        messages,
-                        model=model,
-                        temperature=req.temperature,
-                        max_tokens=req.max_tokens,
-                    )
-            async for token in token_iter:
-                full_content += token
-                chunk = ChatCompletionChunk(
-                    id=chunk_id,
-                    model=model,
-                    choices=[
-                        StreamChoice(
-                            delta=DeltaMessage(content=token),
-                        )
-                    ],
-                )
-                yield f"data: {chunk.model_dump_json()}\n\n"
-        except Exception as exc:
-            # Surface errors as a content chunk so the frontend can
-            # display them instead of silently failing.
-            import logging
+                    # Keep mock-engine compatibility. Only bypass a real
+                    # MultiEngine when it would route this local model to a
+                    # cloud backend.
+                    _use_local_fallback = False
+                    try:
+                        from ultron.engine.multi import MultiEngine
 
+                        _inner = getattr(engine, "_inner", engine)
+                        if isinstance(_inner, MultiEngine):
+                            _routed = _inner._engine_for(model)
+                            if _routed is not None and getattr(_routed, "is_cloud", False):
+                                _use_local_fallback = True
+                    except Exception:
+                        pass
+                    if _use_local_fallback:
+                        actual_telemetry_engine = "ollama"
+                        token_iter = stream_local(
+                            model, messages, req.temperature, req.max_tokens
+                        )
+                    else:
+                        token_iter = engine.stream(
+                            messages,
+                            model=model,
+                            temperature=req.temperature,
+                            max_tokens=req.max_tokens,
+                        )
+
+                attempt_content = ""
+                async for token in token_iter:
+                    if not token:
+                        continue
+                    attempt_content += token
+                    full_content += token
+                    chunk = ChatCompletionChunk(
+                        id=chunk_id,
+                        model=model,
+                        choices=[
+                            StreamChoice(
+                                delta=DeltaMessage(content=token),
+                            )
+                        ],
+                    )
+                    yield f"data: {chunk.model_dump_json()}\\n\\n"
+
+                if attempt_content:
+                    stream_error = None
+                    break
+                if attempt == 0:
+                    logging.getLogger("ultron.server").warning(
+                        "Empty chat stream from %s for model %s; retrying once",
+                        actual_telemetry_engine,
+                        model,
+                    )
+                    await asyncio.sleep(0.5)
+                    continue
+                stream_error = RuntimeError(
+                    "The model provider returned an empty response after retrying."
+                )
+            except Exception as exc:
+                stream_error = exc
+                if full_content or attempt == 1:
+                    break
+                logging.getLogger("ultron.server").warning(
+                    "Chat stream failed before yielding content for model %s; retrying once: %s",
+                    model,
+                    exc,
+                )
+                await asyncio.sleep(0.5)
+
+        if stream_error is not None:
             logging.getLogger("ultron.server").error(
                 "Stream error: %s",
-                exc,
-                exc_info=True,
+                stream_error,
+                exc_info=(type(stream_error), stream_error, stream_error.__traceback__),
             )
             error_chunk = ChatCompletionChunk(
                 id=chunk_id,
@@ -1093,14 +1119,18 @@ async def _handle_stream(
                 choices=[
                     StreamChoice(
                         delta=DeltaMessage(
-                            content=f"\n\nError during generation: {exc}",
+                            content=(
+                                "\\n\\nULTRON could not get a response from the selected model. "
+                                "The connection was retried once. Please try again or select "
+                                "another available model."
+                            ),
                         ),
                         finish_reason="stop",
                     )
                 ],
             )
-            yield f"data: {error_chunk.model_dump_json()}\n\n"
-            yield "data: [DONE]\n\n"
+            yield f"data: {error_chunk.model_dump_json()}\\n\\n"
+            yield "data: [DONE]\\n\\n"
             return
 
         # Record a trace for the completed stream (best-effort; never breaks
