@@ -6,6 +6,8 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import { Copy, Check, Download } from 'lucide-react';
+import { toast } from 'sonner';
+import { getBase, authHeaders } from '../../lib/api';
 import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
@@ -109,30 +111,48 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
-function DownloadMarkdownButton({ content }: { content: string }) {
-  const handleDownload = () => {
-    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'ultron-document-' + new Date().toISOString().slice(0, 10) + '.md';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+function DownloadDocumentButtons({ content }: { content: string }) {
+  const download = async (format: 'md' | 'txt' | 'docx' | 'pptx') => {
+    try {
+      const response = await fetch(getBase() + '/v1/artifacts/export', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ content, format, filename: 'ultron-document' }),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(detail || ('Export failed: ' + response.status));
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'ultron-document-' + new Date().toISOString().slice(0, 10) + '.' + format;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'ファイルを作成できませんでした');
+    }
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleDownload}
-      className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-      style={{ color: 'var(--color-text-tertiary)' }}
-      title="Markdownファイルとして保存"
-      aria-label="Markdownファイルとして保存"
-    >
-      <Download size={14} />
-    </button>
+    <div className="flex items-center gap-1">
+      <Download size={14} style={{ color: 'var(--color-text-tertiary)' }} />
+      {(['md', 'docx', 'pptx'] as const).map((format) => (
+        <button
+          key={format}
+          type="button"
+          onClick={() => void download(format)}
+          className="rounded px-1.5 py-1 text-[11px] cursor-pointer hover:bg-[var(--color-bg-tertiary)]"
+          style={{ color: 'var(--color-text-tertiary)' }}
+          title={format.toUpperCase() + '形式で保存'}
+        >
+          {format.toUpperCase()}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -219,7 +239,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       {/* Footer: copy + read aloud + x-ray */}
       <div className="flex items-center gap-2 mt-1.5">
         <CopyMessageButton content={cleanContent} />
-        {!isLive && cleanContent && <DownloadMarkdownButton content={cleanContent} />}
+        {!isLive && cleanContent && <DownloadDocumentButtons content={cleanContent} />}
         {!isUser && !isLive && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}
