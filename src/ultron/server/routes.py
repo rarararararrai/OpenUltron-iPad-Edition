@@ -847,19 +847,13 @@ async def _handle_stream_tools(
     bus=None,
     memory_service=None,
 ):
-    """Stream a raw OpenAI-compat function-calling response via SSE.
+    """Stream an OpenAI-compatible tool-calling response via SSE.
 
-    Used when the client passes `tools` together with `stream:true`.  Sources
-    tool_calls from ``engine.stream_full()`` (which forwards the tools to the
-    backend and parses tool_calls out of the streamed response) and emits them
-    as SSE deltas, bypassing the agent entirely.  This is the streaming mirror
-    of the non-streaming ``_handle_direct`` tool path.
-
-    Engines without a tool-aware ``stream_full`` override fall back to the
-    base-class default (content tokens + a ``stop`` finish_reason, no
-    tool_calls) — identical to the prior plain-stream behaviour, so this never
-    regresses non-tool-capable engines.
+    Buffer each upstream attempt before sending content so transient empty
+    responses can be retried without duplicating text or tool calls.
     """
+    import json as _json
+
     messages = _to_messages(req.messages)
     messages = _ensure_identity_prompt(messages, app_config)
     chunk_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
@@ -867,31 +861,31 @@ async def _handle_stream_tools(
     telemetry_engine = (
         "cloud" if use_cloud else (_engine_key_for_model(engine, model) or "ollama")
     )
-    query_text = ""
-    for _m in reversed(req.messages):
-        if _m.role == "user" and _m.content:
-            query_text = _m.content
-            break
+    query_text = next(
+        (
+            message.content
+            for message in reversed(req.messages)
+            if message.role == "user" and message.content
+        ),
+        "",
+    )
 
     async def generate():
         full_content = ""
-        # Send the role chunk first (OpenAI convention).
         first_chunk = ChatCompletionChunk(
             id=chunk_id,
             model=model,
             choices=[StreamChoice(delta=DeltaMessage(role="assistant"))],
         )
-        yield f"data: {first_chunk.model_dump_json()}\n\n"
+        yield f"data: {first_chunk.model_dump_json()}\\n\\n"
 
-        finish_reason = "stop"
-        # Buffer each attempt before emitting SSE so an empty upstream stream
-        # can be retried without duplicating partial text or tool calls.
         stream_chunks = []
         stream_error = None
         for attempt in range(2):
             try:
                 stream_chunks = [
-                    sc async for sc in engine.stream_full(
+                    chunk
+                    async for chunk in engine.stream_full(
                         messages,
                         model=model,
                         temperature=req.temperature,
@@ -899,49 +893,31 @@ async def _handle_stream_tools(
                         tools=req.tools,
                     )
                 ]
-                if any(sc.content or sc.tool_calls for sc in stream_chunks):
+                if any(chunk.content or chunk.tool_calls for chunk in stream_chunks):
                     stream_error = None
                     break
-                stream_error = RuntimeError("The model provider returned an empty tool stream.")
+                stream_error = RuntimeError(
+                    "The model provider returned an empty tool stream."
+                )
             except Exception as exc:
                 stream_error = exc
+
             if attempt == 0:
-                import asyncio
-                import logging
                 logging.getLogger("ultron.server").warning(
                     "Empty or failed tool stream from %s for model %s; retrying once: %s",
-                    telemetry_engine, model, stream_error,
+                    telemetry_engine,
+                    model,
+                    stream_error,
                 )
                 await asyncio.sleep(0.5)
 
-        if stream_error is None:
-            for sc in stream_chunks:
-                if sc.content:
-                    full_content += sc.content
-                    content_chunk = ChatCompletionChunk(
-                        id=chunk_id,
-                        model=model,
-                        choices=[StreamChoice(delta=DeltaMessage(content=sc.content))],
-                    )
-                    yield f"data: {content_chunk.model_dump_json()}\\n\\n"
-                if sc.tool_calls:
-                    tc_chunk = ChatCompletionChunk(
-                        id=chunk_id,
-                        model=model,
-                        choices=[StreamChoice(delta=DeltaMessage(tool_calls=sc.tool_calls))],
-                    )
-                    yield f"data: {tc_chunk.model_dump_json()}\\n\\n"
-                if sc.finish_reason:
-                    finish_reason = sc.finish_reason
-        else:
-            exc = stream_error
-        except Exception as exc:
-            import logging
-
+        if stream_error is not None:
             logging.getLogger("ultron.server").error(
-                "Tool stream error: %s",
-                exc,
-                exc_info=True,
+                "Tool stream failed after retry for %s/%s: %s",
+                telemetry_engine,
+                model,
+                stream_error,
+                exc_info=(type(stream_error), stream_error, stream_error.__traceback__),
             )
             error_chunk = ChatCompletionChunk(
                 id=chunk_id,
@@ -949,31 +925,58 @@ async def _handle_stream_tools(
                 choices=[
                     StreamChoice(
                         delta=DeltaMessage(
-                            content=f"\n\nError during generation: {exc}",
+                            content=(
+                                "AIから回答を取得できませんでした。"
+                                "接続先モデルが空の応答を返したか、通信に失敗しました。"
+                                "少し待ってから再試行してください。"
+                            )
                         ),
                         finish_reason="stop",
                     )
                 ],
             )
-            yield f"data: {error_chunk.model_dump_json()}\n\n"
-            yield "data: [DONE]\n\n"
+            yield f"data: {error_chunk.model_dump_json()}\\n\\n"
+            yield "data: [DONE]\\n\\n"
             return
 
-        import json as _json
+        finish_reason = "stop"
+        for chunk in stream_chunks:
+            if chunk.content:
+                full_content += chunk.content
+                content_chunk = ChatCompletionChunk(
+                    id=chunk_id,
+                    model=model,
+                    choices=[
+                        StreamChoice(delta=DeltaMessage(content=chunk.content))
+                    ],
+                )
+                yield f"data: {content_chunk.model_dump_json()}\\n\\n"
+            if chunk.tool_calls:
+                tool_chunk = ChatCompletionChunk(
+                    id=chunk_id,
+                    model=model,
+                    choices=[
+                        StreamChoice(delta=DeltaMessage(tool_calls=chunk.tool_calls))
+                    ],
+                )
+                yield f"data: {tool_chunk.model_dump_json()}\\n\\n"
+            if chunk.finish_reason:
+                finish_reason = chunk.finish_reason
 
         finish_data = ChatCompletionChunk(
             id=chunk_id,
             model=model,
-            choices=[StreamChoice(delta=DeltaMessage(), finish_reason=finish_reason)],
+            choices=[
+                StreamChoice(delta=DeltaMessage(), finish_reason=finish_reason)
+            ],
         )
         finish_dict = _json.loads(finish_data.model_dump_json())
-        # Tag the finish chunk with the engine label, matching _handle_stream
-        # so UI/telemetry consumers see the same field on the tools path.
         finish_dict.setdefault("telemetry", {})
         finish_dict["telemetry"]["engine"] = telemetry_engine
         if complexity_info is not None:
             finish_dict["complexity"] = complexity_info.model_dump()
-        yield f"data: {_json.dumps(finish_dict)}\n\n"
+        yield f"data: {_json.dumps(finish_dict)}\\n\\n"
+
         if full_content:
             _record_completed_exchange(
                 memory_service,
@@ -982,7 +985,7 @@ async def _handle_stream_tools(
                 bus=bus,
                 source="server.chat.stream",
             )
-        yield "data: [DONE]\n\n"
+        yield "data: [DONE]\\n\\n"
 
     return StreamingResponse(
         generate(),
