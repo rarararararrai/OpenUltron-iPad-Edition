@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
+import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Paperclip, Send, Settings2, Square, X } from 'lucide-react';
 import { authHeaders, isTauri, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
@@ -561,6 +561,10 @@ export function UltronPage() {
     };
   }, [relink]);
   const [draft, setDraft] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [attachmentStatus, setAttachmentStatus] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // Tool menu in the chat bar: opened by its button, or by typing "/" followed by a filter.
   const [tools, setTools] = useState<{ name: string; description: string; group: string; on: boolean }[]>([]);
   const [toolMenu, setToolMenu] = useState(false);
@@ -1693,12 +1697,43 @@ export function UltronPage() {
     void stopRecorder();
     void respond(t);
   };
-  const sendTyped = (e: React.FormEvent) => {
+  const sendTyped = async (e: React.FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
-    if (!t || t.startsWith('/')) return; // "/" only filters the tool menu
-    setDraft('');
+    if ((!t && attachedFiles.length === 0) || t.startsWith('/') || uploadingAttachments) return;
     setToolMenu(false);
+    if (attachedFiles.length > 0) {
+      setUploadingAttachments(true);
+      setAttachmentStatus('ファイルを読み込み中…');
+      try {
+        const body = new FormData();
+        attachedFiles.forEach((file) => body.append('files', file, file.name));
+        body.append('index', 'false');
+        const response = await fetch(hub() + '/v1/connectors/upload/ingest/files', {
+          method: 'POST',
+          headers: authHeaders(),
+          body,
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(detail || `Upload failed (${response.status})`);
+        }
+        const result = await response.json();
+        const extracted = typeof result.extracted_text === 'string' ? result.extracted_text.trim() : '';
+        if (!extracted) throw new Error('ファイルから読み取れるテキストがありませんでした。');
+        const names = attachedFiles.map((file) => file.name).join('、');
+        setDraft('');
+        setAttachedFiles([]);
+        setAttachmentStatus('');
+        ask([t, `添付ファイル（${names}）の内容を確認して回答してください。\n\n${extracted}`].filter(Boolean).join('\n\n'));
+      } catch (error) {
+        setAttachmentStatus(error instanceof Error ? error.message : 'ファイルの読み込みに失敗しました。');
+      } finally {
+        setUploadingAttachments(false);
+      }
+      return;
+    }
+    setDraft('');
     ask(t);
   };
   const savePhoneLink = (l: PhoneLink) => {
@@ -2315,12 +2350,43 @@ export function UltronPage() {
         </div>
       </main>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".txt,.md,.csv,.pdf,.docx,.pptx,.xlsx"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const incoming = Array.from(event.currentTarget.files ?? []);
+          const valid = incoming.filter((file) => file.size <= 10 * 1024 * 1024);
+          if (valid.length !== incoming.length) setAttachmentStatus('各ファイルは10MB以下にしてください。');
+          setAttachedFiles((current) => [...current, ...valid].slice(0, 3));
+          event.currentTarget.value = '';
+        }}
+      />
+      {attachedFiles.length > 0 && (
+        <div className="jv-attachment-list" aria-label="添付ファイル">
+          {attachedFiles.map((file, index) => (
+            <span className="jv-attachment" key={file.name + index}>
+              <Paperclip size={13} />
+              <span>{file.name}</span>
+              <button type="button" onClick={() => setAttachedFiles((current) => current.filter((_, i) => i !== index))} aria-label={file.name + 'を削除'}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      {attachmentStatus && <p className="jv-attachment-status" role="status">{attachmentStatus}</p>}
       <form className="jv-bar" onSubmit={sendTyped}>
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Stop listening' : 'Start listening'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
         </button>
         <button type="button" className="jv-icon jv-toolbtn" onClick={() => setToolMenu((o) => !o)} aria-label="Tools" aria-expanded={toolsOpen}>
           <LayoutGrid size={18} />
+        </button>
+        <button type="button" className="jv-icon jv-attachbtn" onClick={() => fileInputRef.current?.click()} aria-label="ファイルを添付" title="ファイルを添付（最大3件・各10MB）" disabled={uploadingAttachments || attachedFiles.length >= 3}>
+          <Paperclip size={18} />
         </button>
         {toolsOpen && (
           <div className="jv-tools" role="group" aria-label="Tools">
@@ -2345,8 +2411,8 @@ export function UltronPage() {
         )}
         <label className="sr-only" htmlFor="jv-input">Message Ultron</label>
         <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command…" autoComplete="off" />
-        <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim()}>
-          <Send size={18} />
+        <button type="submit" className="jv-icon" aria-label="Send" disabled={(!draft.trim() && attachedFiles.length === 0) || uploadingAttachments}>
+          {uploadingAttachments ? <span className="jv-uploading">…</span> : <Send size={18} />}
         </button>
       </form>
       </>
