@@ -967,21 +967,6 @@ def _chat_stream(  # -> Generator[str, None, dict]
                         slot["function"]["name"] or fn.get("name") or ""
                     )
                     slot["function"]["arguments"] += fn.get("arguments") or ""
-            if not content and not calls:
-                if _retry_empty:
-                    logger.warning(
-                        "Brain %s returned an empty stream; retrying once", model
-                    )
-                    return (
-                        yield from _chat_stream(
-                            messages,
-                            own_browser,
-                            model,
-                            effort,
-                            _retry_empty=False,
-                        )
-                    )
-                raise RuntimeError("AI provider completed with an empty response")
     except Exception as exc:
         if content or calls:
             raise
@@ -1011,6 +996,39 @@ def _chat_stream(  # -> Generator[str, None, dict]
             LOCAL_MODEL,
         )
         return (yield from _local_stream(messages))
+
+    if not content and not calls:
+        if _retry_empty:
+            logger.warning(
+                "Brain %s returned an empty stream; retrying once", model
+            )
+            return (
+                yield from _chat_stream(
+                    messages,
+                    own_browser,
+                    model,
+                    effort,
+                    _retry_empty=False,
+                )
+            )
+        if model != CLOUD_MODEL:
+            logger.warning(
+                "Brain %s stayed empty after retry; trying cloud model %s",
+                model,
+                CLOUD_MODEL,
+            )
+            return (yield from _chat_stream(messages, own_browser, CLOUD_MODEL, effort))
+        if os.environ.get("OPENJARVIS_MINIMAL_SERVER", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        ):
+            raise RuntimeError("Cloud AI provider completed with an empty response")
+        logger.warning(
+            "Cloud brain stayed empty; using local %s without tools", LOCAL_MODEL
+        )
+        return (yield from _local_stream(messages))
+
     return {
         "role": "assistant",
         "content": content,
