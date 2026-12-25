@@ -931,8 +931,9 @@ def _chat_stream(  # -> Generator[str, None, dict]
             url,
             json=body,
             headers=headers,
-            # a stalled or down model server hands over sooner
-            timeout=httpx.Timeout(60, connect=5.0, read=48),
+            # NVIDIA Qwen can have a long first-token delay on a cold or busy
+            # hosted worker. Keep a bounded but realistic read window.
+            timeout=httpx.Timeout(120, connect=10.0, read=90),
         ) as r:
             r.raise_for_status()
             if not headers and url == f"{OMNIROUTE}/v1/chat/completions":
