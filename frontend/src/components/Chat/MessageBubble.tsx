@@ -114,10 +114,15 @@ function CopyMessageButton({ content }: { content: string }) {
 function DownloadDocumentButtons({ content }: { content: string }) {
   const download = async (format: 'md' | 'txt' | 'docx' | 'pptx' | 'pdf') => {
     try {
+      const title = content.match(/^#\\s+(.+)$/m)?.[1]?.trim() || 'ultron-document';
+      const filename = title
+        .replace(/[\\\\/:*?"<>|]+/g, '-')
+        .replace(/\\s+/g, '-')
+        .slice(0, 80) || 'ultron-document';
       const response = await fetch(getBase() + '/v1/artifacts/export', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ content, format, filename: 'ultron-document' }),
+        body: JSON.stringify({ content, format, filename }),
       });
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
@@ -127,7 +132,7 @@ function DownloadDocumentButtons({ content }: { content: string }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = 'ultron-document-' + new Date().toISOString().slice(0, 10) + '.' + format;
+      anchor.download = filename + '-' + new Date().toISOString().slice(0, 10) + '.' + format;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
