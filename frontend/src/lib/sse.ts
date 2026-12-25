@@ -72,6 +72,7 @@ export async function* streamChat(
         streamDone = true;
         return null;
       }
+      if (event === 'error') receivedError = true;
       try {
         const parsed = JSON.parse(data);
         if (typeof parsed?.choices?.[0]?.delta?.content === 'string' && parsed.choices[0].delta.content.length > 0) {
