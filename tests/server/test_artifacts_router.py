@@ -1,6 +1,6 @@
 """Tests for assistant document export helpers."""
 
-from ultron.server.artifacts_router import ExportRequest, _paragraph_lines, _safe_filename
+import pytest\nfrom pydantic import ValidationError\n\nfrom ultron.server.artifacts_router import ExportRequest, _paragraph_lines, _safe_filename
 
 
 def test_safe_filename_removes_path_and_unsafe_characters():
