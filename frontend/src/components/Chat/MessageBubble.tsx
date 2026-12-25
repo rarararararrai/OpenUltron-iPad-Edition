@@ -5,7 +5,7 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check, Download } from 'lucide-react';
 import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
@@ -109,6 +109,33 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
+function DownloadMarkdownButton({ content }: { content: string }) {
+  const handleDownload = () => {
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'ultron-document-' + new Date().toISOString().slice(0, 10) + '.md';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleDownload}
+      className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+      style={{ color: 'var(--color-text-tertiary)' }}
+      title="Markdownファイルとして保存"
+      aria-label="Markdownファイルとして保存"
+    >
+      <Download size={14} />
+    </button>
+  );
+}
+
 export function MessageBubble({ message, isLive = false }: Props) {
   const isUser = message.role === 'user';
 
@@ -192,6 +219,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       {/* Footer: copy + read aloud + x-ray */}
       <div className="flex items-center gap-2 mt-1.5">
         <CopyMessageButton content={cleanContent} />
+        {!isLive && cleanContent && <DownloadMarkdownButton content={cleanContent} />}
         {!isUser && !isLive && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}
