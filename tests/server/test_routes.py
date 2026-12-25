@@ -2147,3 +2147,67 @@ class TestConfiguredModelOrdering:
         returned = [m["id"] for m in resp.json()["data"]]
         assert "not-installed" not in returned
         assert returned == self._MODELS
+
+class TestEmptyStreamRecovery:
+    def test_retries_once_when_engine_stream_ends_without_tokens(self):
+        engine = _make_engine()
+        calls = 0
+
+        async def flaky_stream(
+            messages, *, model, temperature=0.7, max_tokens=1024, **kwargs
+        ):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                if False:
+                    yield ""
+                return
+            yield "Recovered"
+            yield " response"
+
+        engine.stream = flaky_stream
+        client = TestClient(create_app(engine, "test-model", config=_test_config()))
+
+        response = client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "Hello"}],
+                "stream": True,
+            },
+        )
+
+        assert response.status_code == 200
+        assert calls == 2
+        assert "Recovered response" in response.text
+        assert "empty response after retrying" not in response.text
+
+    def test_reports_clear_error_when_both_stream_attempts_are_empty(self):
+        engine = _make_engine()
+        calls = 0
+
+        async def empty_stream(
+            messages, *, model, temperature=0.7, max_tokens=1024, **kwargs
+        ):
+            nonlocal calls
+            calls += 1
+            if False:
+                yield ""
+
+        engine.stream = empty_stream
+        client = TestClient(create_app(engine, "test-model", config=_test_config()))
+
+        response = client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "test-model",
+                "messages": [{"role": "user", "content": "Hello"}],
+                "stream": True,
+            },
+        )
+
+        assert response.status_code == 200
+        assert calls == 2
+        assert "could not get a response" in response.text
+        assert response.text.rstrip().endswith("data: [DONE]")
+
