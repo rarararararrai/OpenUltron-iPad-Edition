@@ -227,7 +227,7 @@ async def ingest_files(
         if not text:
             raise HTTPException(
                 status_code=422,
-                detail=f"No extractable text found in {filename}. Scanned PDFs and image-only slides need OCR.",
+                detail=(\n                    f"No extractable text found in {filename}. " \n                    "Scanned PDFs and image-only slides need OCR."\n                ),
             )
 
         remaining = max_return_chars - extracted_characters
