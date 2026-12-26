@@ -1606,10 +1606,24 @@ export function UltronPage() {
           window.setTimeout(() => resolve({ owner: true, short: false }), 3000),
         ),
       ]).catch(() => ({ owner: true, short: false }));
-      const [{ text }, owner] = await Promise.all([
-        transcribeAudio(blob, 'utterance.' + extension, language),
-        ownerCheck,
-      ]);
+      // A stalled STT request must never leave the voice HUD in "認識中".
+      // Abort the actual upload as well as releasing the UI when the deadline expires.
+      const transcriptionController = new AbortController();
+      const transcriptionDeadline = window.setTimeout(
+        () => transcriptionController.abort(),
+        35000,
+      );
+      let transcription: Awaited<ReturnType<typeof transcribeAudio>>;
+      let owner: Verdict;
+      try {
+        [transcription, owner] = await Promise.all([
+          transcribeAudio(blob, 'utterance.' + extension, language, transcriptionController.signal),
+          ownerCheck,
+        ]);
+      } finally {
+        window.clearTimeout(transcriptionDeadline);
+      }
+      const { text } = transcription;
       const said = (text || '').trim();
       if (!said) {
         setHeardLive('');
