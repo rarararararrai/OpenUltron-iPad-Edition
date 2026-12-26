@@ -2203,7 +2203,7 @@ export function UltronPage() {
             {phase === 'listening' && !heardLive && <p className="jv-hint" role="status">マイク待機中…</p>}
             {phase !== 'listening' && !log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
             {(showAllLog ? log : log.slice(-8)).map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
-              <p key={i} className={`jv-line jv-${l.role}`}>
+              <div key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? 'あなた' : l.role === 'ultron' ? 'ULTRON' : 'システム'}</b>
                 {l.text.length > 220 ? (
                   <details className="jv-transcript-details">
@@ -2214,10 +2214,10 @@ export function UltronPage() {
                     <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{l.text}</div>
                   </details>
                 ) : (l.text || <span className="jv-dots" aria-label="thinking">···</span>)}
-              </p>
+              </div>
             ))}
             {heardLive && (
-              <p className="jv-line jv-user jv-live-transcript" aria-label="Recognized speech">
+              <div className="jv-line jv-user jv-live-transcript" aria-label="Recognized speech">
                 <b>あなた</b>
                 {heardLive.length > 220 ? (
                   <details className="jv-transcript-details">
@@ -2225,7 +2225,7 @@ export function UltronPage() {
                     <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{heardLive}</div>
                   </details>
                 ) : heardLive}
-              </p>
+              </div>
             )}
           </div>
           </div>
