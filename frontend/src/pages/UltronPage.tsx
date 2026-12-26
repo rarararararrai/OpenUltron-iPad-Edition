@@ -108,7 +108,7 @@ const LOCAL_MODEL = 'qwen3.5:2b';
 const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
-const HISTORY_LIMIT = 12;
+const HISTORY_LIMIT = 6;
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 const NEW_CHAT = /^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
@@ -257,11 +257,11 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   else signal.addEventListener('abort', relayAbort, { once: true });
   let timedOut = false;
   // NVIDIA may need a longer cold-start window before its first SSE chunk.
-  let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
+  let timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
   const resetTimer = () => {
     window.clearTimeout(timer);
-    // Once streaming begins, a 25-second silent gap is treated as stalled.
-    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 25_000);
+    // Once streaming begins, a 12-second silent gap is treated as stalled.
+    timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, 12_000);
   };
   try {
     const res = await fetch(url, {
@@ -297,7 +297,7 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
       }
     }
   } catch (error) {
-    if (timedOut && !signal.aborted) throw new Error('ストリーミング応答が50秒以内に開始しませんでした');
+    if (timedOut && !signal.aborted) throw new Error('ストリーミング応答が20秒以内に開始しませんでした');
     throw error;
   } finally {
     window.clearTimeout(timer);
@@ -1262,7 +1262,7 @@ export function UltronPage() {
         if (runId !== runIdRef.current) return;
         image = visionFrame.grab();
       }
-      const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
+      const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 180 : 700 };
       const routes: Array<[string, object, HeadersInit]> = !isSynced()
         ? [] // the phone's own brains answer below
         : onPhone()
@@ -1318,7 +1318,7 @@ export function UltronPage() {
         const brainAbort = new AbortController();
         const stopBrain = () => brainAbort.abort();
         abort.signal.addEventListener('abort', stopBrain, { once: true });
-        const brainTimer = window.setTimeout(() => brainAbort.abort(), 25000);
+        const brainTimer = window.setTimeout(() => brainAbort.abort(), 9000);
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
@@ -1353,7 +1353,7 @@ export function UltronPage() {
             // Bound every individual read as well as the overall brain request.
             // Some upstreams send HTTP 200 but then leave the SSE body open forever.
             const next = await new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-              const timer = window.setTimeout(() => reject(new Error('AIストリームが25秒間データを返しませんでした')), 25000);
+              const timer = window.setTimeout(() => reject(new Error('AIストリームが12秒間データを返しませんでした')), 12000);
               reader.read().then(
                 (value) => { window.clearTimeout(timer); resolve(value); },
                 (error) => { window.clearTimeout(timer); reject(error); },
@@ -1369,7 +1369,7 @@ export function UltronPage() {
         } catch (error) {
           if (runId !== runIdRef.current) return;
           brainError = brainAbort.signal.aborted && !abort.signal.aborted
-            ? '高度処理が25秒以内に応答しなかったため、通常のQwen回答へ切り替えました'
+            ? '高度処理が9秒以内に応答しなかったため、通常のQwen回答へ切り替えました'
             : error instanceof Error ? error.message : String(error);
           if (!abort.signal.aborted) {
             setLog((l) => [...l.slice(0, -1), { role: 'system', text: '高度な処理の応答が遅いため、通常のQwen回答に切り替えています。' }, l[l.length - 1]]);
@@ -1611,7 +1611,7 @@ export function UltronPage() {
       const transcriptionController = new AbortController();
       const transcriptionDeadline = window.setTimeout(
         () => transcriptionController.abort(),
-        35000,
+        20000,
       );
       let transcription: Awaited<ReturnType<typeof transcribeAudio>>;
       let owner: Verdict;
