@@ -116,7 +116,20 @@ class FasterWhisperBackend(SpeechBackend):
                 with tmp:
                     tmp.write(audio)
 
-                kwargs = {}
+                # Voice chat prioritizes low latency over word-level alignment.
+                # Upstream defaults (beam_size=5, no VAD) are unnecessarily
+                # expensive for short conversational clips on a small CPU instance.
+                # Greedy decoding plus VAD keeps transcripts faster while retaining
+                # language and optional hotword hints.
+                kwargs = {
+                    "beam_size": 1,
+                    "best_of": 1,
+                    "temperature": 0.0,
+                    "condition_on_previous_text": False,
+                    "vad_filter": True,
+                    "vad_parameters": {"min_silence_duration_ms": 350},
+                    "without_timestamps": True,
+                }
                 if language:
                     kwargs["language"] = language
                 if hotwords := os.environ.get("ULTRON_STT_HOTWORDS", "").strip():
