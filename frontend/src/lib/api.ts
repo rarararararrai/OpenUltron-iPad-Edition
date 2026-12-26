@@ -384,10 +384,18 @@ export interface SpeechHealth {
   reason?: string;
 }
 
-export async function transcribeAudio(audioBlob: Blob, filename = 'recording.webm', language?: string): Promise<TranscriptionResult> {
-  // Whisper may need extra time on a cold start, but a stalled upload or worker
-  // must never leave the voice HUD in "文字起こし中…" indefinitely.
+export async function transcribeAudio(
+  audioBlob: Blob,
+  filename = 'recording.webm',
+  language?: string,
+  signal?: AbortSignal,
+): Promise<TranscriptionResult> {
+  // Whisper may need time on a cold start, but a stalled upload or worker must
+  // never leave the voice HUD in "文字起こし中…" indefinitely.
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', abortFromCaller, { once: true });
   const timeout = window.setTimeout(() => controller.abort(), 50000);
   try {
   if (isTauri()) {
@@ -426,6 +434,7 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
     throw err instanceof Error ? err : new Error(String(err));
   } finally {
     window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', abortFromCaller);
   }
 }
 
