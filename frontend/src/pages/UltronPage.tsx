@@ -516,6 +516,8 @@ export function UltronPage() {
     return () => clearTimeout(quiet);
   }, [flying, phase]);
   const [log, setLog] = useState<Line[]>([]);
+  // Keep the voice HUD readable: show recent turns first while retaining the full in-memory log.
+  const [showAllLog, setShowAllLog] = useState(false);
   // Phone app: 'synced' = the PC answers (its brain, voice, history); else 'standalone'.
   const [link, setLinkState] = useState<'pc' | 'synced' | 'standalone'>(onPhone() ? 'standalone' : 'pc');
   const [phoneLink, setPhoneLink] = useState<PhoneLink>(loadLink);
@@ -2185,18 +2187,44 @@ export function UltronPage() {
             <ChevronDown className="jv-chev" size={16} aria-hidden />
           </button>
           <div className="jv-body" inert={folded.log}>
-          <div ref={logRef} className="jv-log-body" aria-live="polite">
+          {log.length > 8 && (
+            <button
+              type="button"
+              className="jv-history-toggle"
+              onClick={() => setShowAllLog((value) => !value)}
+              aria-expanded={showAllLog}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', margin: '0 0 10px', padding: '7px 10px', border: '1px solid rgba(255,72,58,.2)', borderRadius: 8, background: 'rgba(255,48,39,.06)', color: '#d99a94', fontSize: 11, cursor: 'pointer' }}
+            >
+              <History size={13} />
+              {showAllLog ? '直近の会話だけ表示' : `過去の会話を表示（残り ${log.length - 8} 件）`}
+            </button>
+          )}
+          <div ref={logRef} className="jv-log-body" aria-live="polite" aria-relevant="additions text">
             {phase === 'listening' && !heardLive && <p className="jv-hint" role="status">マイク待機中…</p>}
             {phase !== 'listening' && !log.some((l) => l.role !== 'system') && !heardLive && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
-            {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
+            {(showAllLog ? log : log.slice(-8)).map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? 'あなた' : l.role === 'ultron' ? 'ULTRON' : 'システム'}</b>
-                {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
+                {l.text.length > 220 ? (
+                  <details className="jv-transcript-details">
+                    <summary>
+                      {Array.from(l.text).slice(0, 150).join('')}…
+                      <span style={{ marginLeft: 6, color: '#ff8278', whiteSpace: 'nowrap' }}>全文を表示</span>
+                    </summary>
+                    <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{l.text}</div>
+                  </details>
+                ) : (l.text || <span className="jv-dots" aria-label="thinking">···</span>)}
               </p>
             ))}
             {heardLive && (
               <p className="jv-line jv-user jv-live-transcript" aria-label="Recognized speech">
-                <b>あなた</b>{heardLive}
+                <b>あなた</b>
+                {heardLive.length > 220 ? (
+                  <details className="jv-transcript-details">
+                    <summary>{Array.from(heardLive).slice(0, 150).join('')}… <span style={{ color: '#ff8278' }}>全文を表示</span></summary>
+                    <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{heardLive}</div>
+                  </details>
+                ) : heardLive}
               </p>
             )}
           </div>
