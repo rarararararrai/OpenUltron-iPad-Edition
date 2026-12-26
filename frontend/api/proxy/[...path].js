@@ -124,6 +124,18 @@ export default async function handler(req, res) {
   }
 
   let upstream;
+  const upstreamController = new AbortController();
+  const abortUpstream = () => upstreamController.abort();
+  const upstreamTimeout = setTimeout(abortUpstream, 295_000);
+  upstreamTimeout.unref?.();
+  const cleanupUpstream = () => clearTimeout(upstreamTimeout);
+  req.on?.('aborted', abortUpstream);
+  res.on?.('close', () => {
+    // Stop expensive inference after Safari abandons the response.
+    if (!res.writableEnded) abortUpstream();
+    cleanupUpstream();
+  });
+  res.on?.('finish', cleanupUpstream);
   try {
     const target = getTargetUrl(req);
     const headers = new Headers();
@@ -144,7 +156,7 @@ export default async function handler(req, res) {
       body,
       ...(hasBody ? { duplex: 'half' } : {}),
       redirect: 'manual',
-      signal: AbortSignal.timeout(295_000),
+      signal: upstreamController.signal,
     });
 
     res.status(upstream.status);
@@ -164,6 +176,7 @@ export default async function handler(req, res) {
       res.end();
     }).pipe(res);
   } catch (error) {
+    cleanupUpstream();
     if (res.headersSent) {
       res.end();
       return;
