@@ -53,6 +53,23 @@ def test_faster_whisper_transcribe():
         assert result.duration_seconds == 1.5
 
 
+def test_faster_whisper_uses_low_latency_conversation_settings():
+    """Short voice turns use greedy decoding and VAD instead of slow defaults."""
+    mock_info = MagicMock(language="ja", language_probability=0.9, duration=1.0)
+    mock_model = MagicMock()
+    mock_model.transcribe.return_value = ([], mock_info)
+    with patch("ultron.speech.faster_whisper.WhisperModel", return_value=mock_model):
+        backend = FasterWhisperBackend(model_size="tiny", device="cpu", compute_type="int8")
+        backend.transcribe(b"fake audio bytes", language="ja")
+    kwargs = mock_model.transcribe.call_args.kwargs
+    assert kwargs["beam_size"] == 1
+    assert kwargs["best_of"] == 1
+    assert kwargs["temperature"] == 0.0
+    assert kwargs["vad_filter"] is True
+    assert kwargs["without_timestamps"] is True
+    assert kwargs["language"] == "ja"
+
+
 def test_faster_whisper_transcribe_temp_file_reopenable_and_removed():
     """The temp file must be closed before the model reads it, and gone after.
 
