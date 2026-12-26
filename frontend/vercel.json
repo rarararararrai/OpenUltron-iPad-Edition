@@ -2,6 +2,7 @@
   "framework": "vite",
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
+  "installCommand": "npx --yes npm@11.19.0 ci",
   "rewrites": [
     { "source": "/v1", "destination": "/api/proxy/v1" },
     { "source": "/v1/:path*", "destination": "/api/proxy/v1/:path*" },
